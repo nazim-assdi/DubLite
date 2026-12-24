@@ -1,0 +1,16 @@
+[package]
+name = "dublite"
+version = "1.0.0"
+description = "DubLite video and audio dubbing studio"
+authors = ["NTech"]
+edition = "2021"
+
+[lib]
+name = "dublite_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
