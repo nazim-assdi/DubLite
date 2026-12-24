@@ -34,6 +34,7 @@ import {
   retranslateSegments,
   synthesizeDubSegment,
   transcribeAndTranslateMedia,
+  setGeminiApiKey as setApiClientGeminiApiKey,
 } from './utils/apiClient';
 import { speakWithSystemVoice, stopSystemSpeech } from './utils/systemSpeech';
 import { DropzoneView } from './components/DropzoneView';
@@ -67,6 +68,7 @@ export default function App() {
 
   // Intake / preference state
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [geminiApiKey, setGeminiApiKey] = useState('');
   const [targetLanguage, setTargetLanguage] = useState<string>(saved.targetLanguage || 'Spanish');
   const [audioMode, setAudioMode] = useState<DubAudioMode>(saved.audioMode || 'system');
   const [tone, setTone] = useState<DubbingTone>(saved.tone || 'natural');
@@ -1080,6 +1082,11 @@ export default function App() {
           onToneChange={setTone}
           mode={mode}
           onModeChange={setMode}
+          geminiApiKey={geminiApiKey}
+          onGeminiApiKeyChange={(value) => {
+            setGeminiApiKey(value);
+            setApiClientGeminiApiKey(value);
+          }}
           onStartDubbing={handleStartDubbing}
           onLoadDemo={handleLoadDemo}
           busy={progress.active}
