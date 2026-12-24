@@ -24,22 +24,37 @@ execFileAsync('ffmpeg', ['-version'], { timeout: 4000 })
 
 const PORT = Number(process.env.PORT) || 3000;
 
-// Shared client for Gemini text/multimodal reasoning & translation
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: { 'User-Agent': 'aistudio-build' },
-  },
-});
+// Models are tried in order only when Gemini reports a quota/rate-limit error.
+const TEXT_MODEL_FALLBACKS = [
+  'gemini-helium',
+  'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+];
+const TTS_MODEL_FALLBACKS = [
+  'gemini-3.8-flash-lite-tts',
+  'gemini-3.8-flash-tts',
+];
 
-// Dedicated v1beta client for transcription (gemini-3.5-transcribe) and TTS (gemini-3.8-flash-lite-tts)
-const audioAi = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  apiVersion: 'v1beta',
-  httpOptions: {
-    headers: { 'User-Agent': 'aistudio-build' },
-  },
-});
+function getGeminiApiKey(req: Request): string {
+  const requestKey = req.get('x-gemini-api-key')?.trim();
+  return requestKey || process.env.GEMINI_API_KEY?.trim() || '';
+}
+
+function createTextClient(apiKey: string): GoogleGenAI {
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'DubLite' } },
+  });
+}
+
+function createAudioClient(apiKey: string): GoogleGenAI {
+  return new GoogleGenAI({
+    apiKey,
+    apiVersion: 'v1beta',
+    httpOptions: { headers: { 'User-Agent': 'DubLite' } },
+  });
+}
 
 const ALLOWED_MEDIA_MIMES = new Set([
   'audio/wav',
@@ -92,7 +107,7 @@ function safeJsonParse<T>(text: string | undefined, fallback: T): T {
   }
 }
 
-function handleApiError(res: Response, err: unknown, context: string): void {
+function handleApiError(res: Response, err: unknown, context: string, apiKey: string): void {
   const message = err instanceof Error ? err.message : String(err);
   const statusMatch =
     (err as { status?: number })?.status ||
@@ -100,7 +115,7 @@ function handleApiError(res: Response, err: unknown, context: string): void {
     (message.includes('429') || message.includes('RESOURCE_EXHAUSTED') ? 429 : 0) ||
     (message.includes('API_KEY_INVALID') || message.includes('400') ? 400 : 0);
 
-  if (!process.env.GEMINI_API_KEY) {
+  if (!apiKey) {
     res.status(503).json({
       error: 'Gemini API key is not configured. Please check your key in Settings > Secrets.',
     });
@@ -143,6 +158,33 @@ async function withRetry<T>(fn: () => Promise<T>, retries = 1): Promise<T> {
   throw lastErr;
 }
 
+function isQuotaOrRateLimitError(err: unknown): boolean {
+  const record = (err && typeof err === 'object') ? err as Record<string, unknown> : {};
+  const status = Number(record.status ?? record.statusCode ?? record.code);
+  const message = err instanceof Error ? err.message : String(err);
+  return status === 429 || /RESOURCE_EXHAUSTED|quota.{0,30}(exceed|exhaust)|rate.?limit|too many requests/i.test(message);
+}
+
+async function withModelFallback<T>(
+  models: string[],
+  run: (model: string) => Promise<T>,
+): Promise<T> {
+  let lastError: unknown;
+  for (let index = 0; index < models.length; index++) {
+    const model = models[index];
+    try {
+      return await run(model);
+    } catch (err) {
+      lastError = err;
+      if (!isQuotaOrRateLimitError(err) || index === models.length - 1) {
+        throw err;
+      }
+      console.warn(`[DubLite] ${model} quota/rate limit reached; switching to ${models[index + 1]}.`);
+    }
+  }
+  throw lastError;
+}
+
 const app = express();
 app.disable('x-powered-by');
 app.use('/api/export-mp4', express.json({ limit: '80mb' }));
@@ -160,7 +202,14 @@ app.get('/api/health', (_req: Request, res: Response) => {
 // POST /api/transcribe-and-translate
 // Accepts downsampled audio (or small raw video/audio) and returns timestamped original + translated segments.
 app.post('/api/transcribe-and-translate', async (req: Request, res: Response) => {
+  const apiKey = getGeminiApiKey(req);
   try {
+    if (!apiKey) {
+      res.status(503).json({ error: 'Enter your Gemini API key to use AI dubbing.' });
+      return;
+    }
+    const ai = createTextClient(apiKey);
+    const audioAi = createAudioClient(apiKey);
     const body = req.body as Record<string, unknown>;
     const audioBase64 = typeof body.audioBase64 === 'string' ? body.audioBase64.trim() : '';
     const rawMime = typeof body.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : 'audio/wav';
@@ -245,9 +294,10 @@ app.post('/api/transcribe-and-translate', async (req: Request, res: Response) =>
       promptParts.push(`Reference verbatim transcript (use for accuracy, then time-align to the audio):\n"""\n${verbatimTranscript.slice(0, 12000)}\n"""`);
     }
 
-    const interaction = await withRetry(() =>
-      ai.interactions.create({
-        model: 'gemini-helium',
+    const interaction = await withModelFallback(TEXT_MODEL_FALLBACKS, (model) =>
+      withRetry(() =>
+        ai.interactions.create({
+        model,
         system_instruction:
           'You are an expert film and broadcast dubbing director. Produce accurate transcripts, natural translations, and precise timecodes in valid JSON only.',
         input: [
@@ -300,7 +350,8 @@ app.post('/api/transcribe-and-translate', async (req: Request, res: Response) =>
           },
         },
         store: false,
-      }),
+        }),
+      ),
     );
 
     const parsed = safeJsonParse<{
@@ -322,14 +373,20 @@ app.post('/api/transcribe-and-translate', async (req: Request, res: Response) =>
       segments: parsed.segments,
     });
   } catch (err) {
-    handleApiError(res, err, 'Transcription & translation');
+    handleApiError(res, err, 'Transcription & translation', apiKey);
   }
 });
 
 // POST /api/translate-segments
 // Fast re-translation when switching target language, tone, or editing original lines.
 app.post('/api/translate-segments', async (req: Request, res: Response) => {
+  const apiKey = getGeminiApiKey(req);
   try {
+    if (!apiKey) {
+      res.status(503).json({ error: 'Enter your Gemini API key to use AI translation.' });
+      return;
+    }
+    const ai = createTextClient(apiKey);
     const body = req.body as Record<string, unknown>;
     const targetLanguage = typeof body.targetLanguage === 'string' ? body.targetLanguage.trim().slice(0, 80) : '';
     const toneRaw = typeof body.tone === 'string' ? body.tone.trim().toLowerCase() : 'natural';
@@ -364,9 +421,10 @@ app.post('/api/translate-segments', async (req: Request, res: Response) => {
       return;
     }
 
-    const interaction = await withRetry(() =>
-      ai.interactions.create({
-        model: 'gemini-helium',
+    const interaction = await withModelFallback(TEXT_MODEL_FALLBACKS, (model) =>
+      withRetry(() =>
+        ai.interactions.create({
+        model,
         system_instruction:
           'You are an expert dubbing translator. Translate each line accurately while matching the duration budget in seconds so spoken audio fits naturally.',
         input: [
@@ -395,7 +453,8 @@ app.post('/api/translate-segments', async (req: Request, res: Response) => {
           },
         },
         store: false,
-      }),
+        }),
+      ),
     );
 
     const translations = safeJsonParse<Array<{ id: string; translatedText: string; emotion?: string }>>(
@@ -405,7 +464,7 @@ app.post('/api/translate-segments', async (req: Request, res: Response) => {
 
     res.json({ translations });
   } catch (err) {
-    handleApiError(res, err, 'Translation');
+    handleApiError(res, err, 'Translation', apiKey);
   }
 });
 
@@ -416,12 +475,18 @@ const MAX_TTS_CACHE = 120;
 // POST /api/synthesize-segment
 // Synthesizes a single dubbed segment into a clean 24kHz mono WAV using low-quota gemini-3.8-flash-lite-tts (with deduplicating cache).
 app.post('/api/synthesize-segment', async (req: Request, res: Response) => {
+  const apiKey = getGeminiApiKey(req);
   try {
+    if (!apiKey) {
+      res.status(503).json({ error: 'Enter your Gemini API key to generate AI voice.' });
+      return;
+    }
+    const audioAi = createAudioClient(apiKey);
     const body = req.body as Record<string, unknown>;
     const text = typeof body.text === 'string' ? body.text.trim().slice(0, 2500) : '';
     const voiceRaw = typeof body.voice === 'string' ? body.voice.trim() : 'Kore';
     const voice = ALLOWED_VOICES.has(voiceRaw) ? voiceRaw : 'Kore';
-    const ttsModel = 'gemini-3.8-flash-lite-tts';
+    const ttsModel = TTS_MODEL_FALLBACKS[0];
     const languageCode = typeof body.languageCode === 'string' && /^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$/.test(body.languageCode.trim())
       ? body.languageCode.trim()
       : undefined;
@@ -447,9 +512,10 @@ app.post('/api/synthesize-segment', async (req: Request, res: Response) => {
     const speechEntry: { voice: string; language?: string } = { voice };
     if (languageCode) speechEntry.language = languageCode;
 
-    const interaction = await withRetry(() =>
-      audioAi.interactions.create({
-        model: ttsModel,
+    const interaction = await withModelFallback(TTS_MODEL_FALLBACKS, (model) =>
+      withRetry(() =>
+        audioAi.interactions.create({
+        model,
         input: [
           {
             type: 'text',
@@ -471,7 +537,8 @@ app.post('/api/synthesize-segment', async (req: Request, res: Response) => {
           speech_config: [speechEntry],
         },
         store: false,
-      }),
+        }),
+      ),
     );
 
     const audio = interaction.output_audio;
@@ -494,7 +561,7 @@ app.post('/api/synthesize-segment', async (req: Request, res: Response) => {
       cached: false,
     });
   } catch (err) {
-    handleApiError(res, err, 'Voice synthesis');
+    handleApiError(res, err, 'Voice synthesis', apiKey);
   }
 });
 
