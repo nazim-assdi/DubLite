@@ -469,7 +469,7 @@ app.post('/api/translate-segments', async (req: Request, res: Response) => {
 });
 
 // Lightweight bounded in-memory TTS cache to avoid duplicate Gemini API calls
-const ttsCache = new Map<string, { audioBase64: string; mimeType: string }>();
+const ttsCache = new Map<string, { audioBase64: string; mimeType: string; model: string }>();
 const MAX_TTS_CACHE = 120;
 
 // POST /api/synthesize-segment
@@ -486,7 +486,6 @@ app.post('/api/synthesize-segment', async (req: Request, res: Response) => {
     const text = typeof body.text === 'string' ? body.text.trim().slice(0, 2500) : '';
     const voiceRaw = typeof body.voice === 'string' ? body.voice.trim() : 'Kore';
     const voice = ALLOWED_VOICES.has(voiceRaw) ? voiceRaw : 'Kore';
-    const ttsModel = TTS_MODEL_FALLBACKS[0];
     const languageCode = typeof body.languageCode === 'string' && /^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$/.test(body.languageCode.trim())
       ? body.languageCode.trim()
       : undefined;
@@ -503,7 +502,7 @@ app.post('/api/synthesize-segment', async (req: Request, res: Response) => {
       res.json({
         audioBase64: cached.audioBase64,
         mimeType: cached.mimeType,
-        model: ttsModel,
+        model: cached.model,
         cached: true,
       });
       return;
@@ -512,8 +511,10 @@ app.post('/api/synthesize-segment', async (req: Request, res: Response) => {
     const speechEntry: { voice: string; language?: string } = { voice };
     if (languageCode) speechEntry.language = languageCode;
 
-    const interaction = await withModelFallback(TTS_MODEL_FALLBACKS, (model) =>
-      withRetry(() =>
+    let selectedTtsModel = TTS_MODEL_FALLBACKS[0];
+    const interaction = await withModelFallback(TTS_MODEL_FALLBACKS, (model) => {
+      selectedTtsModel = model;
+      return withRetry(() =>
         audioAi.interactions.create({
         model,
         input: [
@@ -538,8 +539,8 @@ app.post('/api/synthesize-segment', async (req: Request, res: Response) => {
         },
         store: false,
         }),
-      ),
-    );
+      );
+    });
 
     const audio = interaction.output_audio;
     if (!audio?.data) {
@@ -552,12 +553,12 @@ app.post('/api/synthesize-segment', async (req: Request, res: Response) => {
       const oldestKey = ttsCache.keys().next().value;
       if (oldestKey) ttsCache.delete(oldestKey);
     }
-    ttsCache.set(cacheKey, { audioBase64: audio.data, mimeType });
+    ttsCache.set(cacheKey, { audioBase64: audio.data, mimeType, model: selectedTtsModel });
 
     res.json({
       audioBase64: audio.data,
       mimeType,
-      model: ttsModel,
+      model: selectedTtsModel,
       cached: false,
     });
   } catch (err) {
