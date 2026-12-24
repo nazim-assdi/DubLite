@@ -1,5 +1,11 @@
 import type { DubSegment, DubbingMode, DubbingTone, VoiceName } from '../types';
 
+let activeGeminiApiKey = '';
+
+export function setGeminiApiKey(apiKey: string): void {
+  activeGeminiApiKey = apiKey.trim();
+}
+
 export interface TranscribeTranslateResponse {
   detectedLanguage: string;
   segments: unknown[];
@@ -19,7 +25,10 @@ export interface SynthesizeSegmentResponse {
 async function postJson<T>(url: string, body: unknown): Promise<T> {
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(activeGeminiApiKey ? { 'x-gemini-api-key': activeGeminiApiKey } : {}),
+    },
     body: JSON.stringify(body),
   });
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
