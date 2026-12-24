@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: dublite-installers-${{ github.ref }}
+  group: dublite-installers-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
