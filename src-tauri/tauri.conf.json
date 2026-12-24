@@ -31,6 +31,9 @@
     ],
     "publisher": "NTech",
     "shortDescription": "Video and audio dubbing studio",
-    "longDescription": "DubLite — any-language video and audio dubbing studio."
+    "longDescription": "DubLite — any-language video and audio dubbing studio.",
+    "icon": [
+      "icons/icon.ico"
+    ]
   }
 }
