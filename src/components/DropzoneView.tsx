@@ -374,7 +374,7 @@ export function DropzoneView({
             placeholder="Paste your Gemini API key"
             className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E2E5EB] rounded-lg text-[#111318] placeholder:text-[#9AA2AE] hover:border-[#C7CDD8] focus-visible:outline-2 focus-visible:outline-offset-2 min-h-[42px]"
           />
-          <p className="mt-1.5 text-xs text-[#7D8594]">Used for Gemini requests only. This key stays in memory for this session and is not saved to GitHub.</p>
+          <p className="mt-1.5 text-xs text-[#7D8594]">Used only for Gemini API requests. Kept in memory for this session; refreshing the page clears it.</p>
         </div>
 
         {/* Actions */}
