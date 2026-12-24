@@ -16,6 +16,8 @@ interface DropzoneViewProps {
   onToneChange: (tone: DubbingTone) => void;
   mode: DubbingMode;
   onModeChange: (mode: DubbingMode) => void;
+  geminiApiKey: string;
+  onGeminiApiKeyChange: (apiKey: string) => void;
   onStartDubbing: () => void;
   onLoadDemo: () => void;
   busy: boolean;
@@ -36,6 +38,8 @@ export function DropzoneView({
   onToneChange,
   mode,
   onModeChange,
+  geminiApiKey,
+  onGeminiApiKeyChange,
   onStartDubbing,
   onLoadDemo,
   busy,
@@ -354,6 +358,23 @@ export function DropzoneView({
               </button>
             </div>
           </div>
+        </div>
+
+        <div className="mt-4 max-w-xl">
+          <label htmlFor="gemini-api-key" className="block text-xs font-medium text-[#5A6270] mb-1.5">
+            Gemini API key
+          </label>
+          <input
+            id="gemini-api-key"
+            type="password"
+            value={geminiApiKey}
+            onChange={(e) => onGeminiApiKeyChange(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Paste your Gemini API key"
+            className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E2E5EB] rounded-lg text-[#111318] placeholder:text-[#9AA2AE] hover:border-[#C7CDD8] focus-visible:outline-2 focus-visible:outline-offset-2 min-h-[42px]"
+          />
+          <p className="mt-1.5 text-xs text-[#7D8594]">Used for Gemini requests only. This key stays in memory for this session and is not saved to GitHub.</p>
         </div>
 
         {/* Actions */}
