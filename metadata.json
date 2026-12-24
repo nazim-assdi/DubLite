@@ -1,0 +1,6 @@
+{
+  "name": "DubLite",
+  "description": "A fast, lightweight any-language video and audio dubbing studio with drag-and-drop upload, live waveform syncing, editable translations, and instant export.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
