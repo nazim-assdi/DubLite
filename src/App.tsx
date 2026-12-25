@@ -348,13 +348,13 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [project, view, handleTogglePlay]);
 
-  // Helper: synthesize one segment via cached low-quota AI Lite TTS endpoint
+  // Helper: synthesize one segment with cached Gemini TTS audio
   const synthesizeOne = useCallback(
     async (seg: DubSegment, langName: string): Promise<DubSegment> => {
       const text = seg.translatedText.trim();
       if (!text) return seg;
       const targetVoice = seg.voice || (seg.gender === 'male' ? 'Puck' : 'Kore');
-      const deliveryStyle = seg.emotion?.trim().replace(/\\s+/g, ' ').slice(0, 100) || '';
+      const deliveryStyle = seg.emotion?.trim().replace(/\s+/g, ' ').slice(0, 100) || '';
       const cacheKey = buildSegmentCacheKey(text, langName, targetVoice, deliveryStyle);
 
       // Client-side cache hit: 0 API calls
@@ -427,7 +427,7 @@ export default function App() {
       // Skip already-synthesized, unchanged AI Lite lines to minimize API calls
       const targets = nonEmpty.filter((s) => {
         const targetVoice = s.voice || (s.gender === 'male' ? 'Puck' : 'Kore');
-        const deliveryStyle = s.emotion?.trim().replace(/\\s+/g, ' ').slice(0, 100) || '';
+        const deliveryStyle = s.emotion?.trim().replace(/\s+/g, ' ').slice(0, 100) || '';
         const key = buildSegmentCacheKey(s.translatedText, langName, targetVoice, deliveryStyle);
         return !(
           s.status === 'ready' &&

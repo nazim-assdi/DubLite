@@ -489,7 +489,7 @@ const ttsCache = new Map<string, { audioBase64: string; mimeType: string; model:
 const MAX_TTS_CACHE = 120;
 
 // POST /api/synthesize-segment
-// Synthesizes a single dubbed segment into a clean 24kHz mono WAV using low-quota gemini-3.8-flash-lite-tts (with deduplicating cache).
+// Synthesizes a single dubbed segment using Gemini 3.8 Flash TTS, with Lite as a quota fallback.
 app.post('/api/synthesize-segment', async (req: Request, res: Response) => {
   const apiKey = getGeminiApiKey(req);
   try {
@@ -506,7 +506,7 @@ app.post('/api/synthesize-segment', async (req: Request, res: Response) => {
       ? body.languageCode.trim()
       : undefined;
     const style = typeof body.style === 'string'
-      ? body.style.trim().replace(/\\s+/g, ' ').slice(0, 100)
+      ? body.style.trim().replace(/\s+/g, ' ').slice(0, 100)
       : '';
 
     if (!text) {
