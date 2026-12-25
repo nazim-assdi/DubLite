@@ -9,6 +9,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'app_theme.dart';
 import 'models.dart';
@@ -460,6 +461,12 @@ class _DubLiteHomeState extends State<DubLiteHome> {
     );
   }
 
+  Future<void> _openGeminiKeyPage() async {
+    final uri = Uri.parse('https://aistudio.google.com/api-keys');
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened) _showMessage('Could not open Google AI Studio. Visit aistudio.google.com/api-keys');
+  }
+
   void _setKey(String value) {
     _apiKey = value.trim();
     _gemini.setApiKey(_apiKey);
@@ -616,7 +623,20 @@ class _DubLiteHomeState extends State<DubLiteHome> {
                 ),
                 onSubmitted: _setKey,
               ),
-              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _openGeminiKeyPage,
+                  icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                  label: const Text('Create API key'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppTheme.accent,
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
               Row(
                 children: [
                   const Expanded(
