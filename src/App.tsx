@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshCw, Loader2, X, FolderOpen } from 'lucide-react';
+import { RefreshCw, Loader2, X, FolderOpen, KeyRound, CheckCircle2 } from 'lucide-react';
 import type {
   DubAudioMode,
   DubSegment,
@@ -70,6 +70,7 @@ export default function App() {
   // Intake / preference state
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [geminiApiKey, setGeminiApiKey] = useState('');
+  const [showGeminiKeyPanel, setShowGeminiKeyPanel] = useState(false);
   const [targetLanguage, setTargetLanguage] = useState<string>(saved.targetLanguage || 'Spanish');
   const [audioMode, setAudioMode] = useState<DubAudioMode>(saved.audioMode || 'system');
   const [tone, setTone] = useState<DubbingTone>(saved.tone || 'natural');
@@ -829,6 +830,21 @@ export default function App() {
     }
   };
 
+  const handleExportAudio = async () => {
+    if (!project) return;
+    const blob = await renderMixedWavBlob({
+      duration: project.duration,
+      segments,
+      dubBuffers: dubBuffersRef.current,
+      originalBuffer: originalBufferRef.current,
+      originalGain,
+      dubGain,
+      autoFit,
+    });
+    const stem = `${sanitizeFilename(project.fileName)}_${sanitizeFilename(project.targetLanguage)}`;
+    triggerDownload(blob, `${stem}_dubbed.wav`);
+  };
+
   const handleExportMp4 = async (options: {
     subtitleMode: Exclude<SubtitleMode, 'off'>;
     subtitleStyle: SubtitleStyle;
@@ -923,16 +939,99 @@ export default function App() {
           </div>
         )}
 
-        {/* Zone 3: 1 primary action */}
-        <div className="shrink-0">
+        {/* Zone 3: API key control + primary action */}
+        <div className="relative flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={showGeminiKeyPanel}
+            onClick={() => setShowGeminiKeyPanel((open) => !open)}
+            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              geminiApiKey
+                ? 'border-[#CDE8D5] bg-[#F4FBF6] text-[#17643A] hover:bg-[#EAF7EE]'
+                : 'border-[#E2E5EB] bg-white text-[#3F4652] hover:bg-[#F7F8FA]'
+            }`}
+          >
+            {geminiApiKey ? (
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">{geminiApiKey ? 'Gemini key saved' : 'Gemini key'}</span>
+            <span className="sm:hidden">{geminiApiKey ? 'Key saved' : 'Key'}</span>
+          </button>
+
+          {showGeminiKeyPanel && (
+            <div
+              role="dialog"
+              aria-label="Gemini API key"
+              className="absolute right-0 top-full z-50 mt-2 w-[min(90vw,360px)] rounded-xl border border-[#E2E5EB] bg-white p-4 shadow-[0_12px_32px_rgba(17,19,24,0.16)]"
+            >
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-[#111318]">Gemini API key</p>
+                  <p className="mt-0.5 text-xs text-[#7D8594]">
+                    {geminiApiKey ? 'Key is active for this session.' : 'Paste your key to enable AI dubbing.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowGeminiKeyPanel(false)}
+                  aria-label="Close Gemini key panel"
+                  className="rounded-md p-1.5 text-[#7D8594] hover:bg-[#F1F3F6] hover:text-[#111318] cursor-pointer"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+              <input
+                id="header-gemini-api-key"
+                type="password"
+                value={geminiApiKey}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setGeminiApiKey(value);
+                  setApiClientGeminiApiKey(value);
+                }}
+                autoComplete="new-password"
+                spellCheck={false}
+                placeholder="Paste your Gemini API key"
+                className="min-h-[42px] w-full rounded-lg border border-[#E2E5EB] bg-white px-3.5 py-2.5 text-sm text-[#111318] placeholder:text-[#9AA2AE] focus:border-[#111318] focus:outline-none"
+              />
+              <div className="mt-3 flex items-center justify-between gap-2">
+                {geminiApiKey ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGeminiApiKey('');
+                      setApiClientGeminiApiKey('');
+                    }}
+                    className="text-xs font-medium text-[#8F2110] hover:underline cursor-pointer"
+                  >
+                    Clear key
+                  </button>
+                ) : (
+                  <span className="text-[11px] text-[#7D8594]">Hidden after closing · refresh clears it</span>
+                )}
+                <button
+                  type="button"
+                  disabled={!geminiApiKey.trim()}
+                  onClick={() => setShowGeminiKeyPanel(false)}
+                  className="rounded-lg bg-[#111318] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#252A34] disabled:opacity-40 cursor-pointer"
+                >
+                  Hide key
+                </button>
+              </div>
+            </div>
+          )}
+
           {project ? (
             <button
               type="button"
               onClick={handleResetProject}
               aria-label="Open new file"
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 text-xs font-medium text-[#111318] bg-[#EEF0F4] rounded-lg hover:bg-[#E2E5EB] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[34px]"
+              className="inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#EEF0F4] px-2.5 py-1.5 text-xs font-medium text-[#111318] transition-colors hover:bg-[#E2E5EB] cursor-pointer sm:px-3.5"
             >
-              <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
+              <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">New File</span>
               <span className="sm:hidden">New</span>
             </button>
@@ -940,7 +1039,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleLoadDemo}
-              className="px-4 py-1.5 text-xs font-semibold text-white bg-[#111318] rounded-lg hover:bg-[#252A34] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[34px]"
+              className="min-h-[34px] whitespace-nowrap rounded-lg bg-[#111318] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#252A34] cursor-pointer sm:px-4"
             >
               Try Sample
             </button>
@@ -978,11 +1077,6 @@ export default function App() {
           onToneChange={setTone}
           mode={mode}
           onModeChange={setMode}
-          geminiApiKey={geminiApiKey}
-          onGeminiApiKeyChange={(value) => {
-            setGeminiApiKey(value);
-            setApiClientGeminiApiKey(value);
-          }}
           onStartDubbing={handleStartDubbing}
           onLoadDemo={handleLoadDemo}
           busy={progress.active}
@@ -1189,6 +1283,7 @@ export default function App() {
                     dubBuffersRef.current.has(s.id),
                 ).length
               }
+              onExportWav={handleExportAudio}
               onGenerateAiAudio={async () => {
                 setAudioMode('ai-lite');
                 setProject((p) => (p ? { ...p, audioMode: 'ai-lite' } : p));

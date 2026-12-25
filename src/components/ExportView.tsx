@@ -1,13 +1,15 @@
 import { useState } from 'react';
-import { Check, Download, FileVideo, Loader2 } from 'lucide-react';
+import { Check, Download, FileAudio, FileText, FileVideo, Loader2 } from 'lucide-react';
 import type { DubSegment, ProjectInfo, SubtitleMode, SubtitleStyle } from '../types';
-import { formatTimecode } from '../utils/dubbing';
+import { formatSRT, formatTimecode, sanitizeFilename } from '../utils/dubbing';
+import { triggerDownload } from '../utils/audioMedia';
 
 interface ExportViewProps {
   project: ProjectInfo;
   segments: DubSegment[];
   exportableCount: number;
   onGenerateAiAudio: () => Promise<void>;
+  onExportWav: () => Promise<void>;
   onExportMp4: (options: {
     subtitleMode: Exclude<SubtitleMode, 'off'>;
     subtitleStyle: SubtitleStyle;
@@ -32,6 +34,7 @@ export function ExportView({
   segments,
   exportableCount,
   onGenerateAiAudio,
+  onExportWav,
   onExportMp4,
   ffmpegAvailable,
   busy,
@@ -39,8 +42,35 @@ export function ExportView({
   const [subtitleMode, setSubtitleMode] = useState<Exclude<SubtitleMode, 'off'>>('dubbed');
   const [subtitleStyle, setSubtitleStyle] = useState<SubtitleStyle>('modern');
   const [exporting, setExporting] = useState(false);
+  const [exportingWav, setExportingWav] = useState(false);
+  const [wavDownloaded, setWavDownloaded] = useState(false);
+  const [srtDownloaded, setSrtDownloaded] = useState(false);
   const [lastExported, setLastExported] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const handleWavExport = async () => {
+    setError(null);
+    setExportingWav(true);
+    setWavDownloaded(false);
+    try {
+      await onExportWav();
+      setWavDownloaded(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'WAV export failed.');
+    } finally {
+      setExportingWav(false);
+    }
+  };
+
+  const handleSrtExport = () => {
+    const stem = `${sanitizeFilename(project.fileName)}_${sanitizeFilename(project.targetLanguage)}`;
+    const content = formatSRT(segments, subtitleMode);
+    triggerDownload(
+      new Blob([content], { type: 'application/x-subrip;charset=utf-8' }),
+      `${stem}_${subtitleMode}.srt`,
+    );
+    setSrtDownloaded(true);
+  };
 
   const handleExport = async () => {
     setError(null);
@@ -88,6 +118,50 @@ export function ExportView({
         </div>
       )}
 
+      <section className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E5EB] bg-white p-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E2E5EB] bg-[#F7F8FA]">
+              <FileAudio className="h-5 w-5 text-[#111318]" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-[#111318]">Dubbed audio (.wav)</p>
+              <p className="mt-0.5 text-xs text-[#7D8594]">Download the final mixed audio track.</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={exportableCount === 0 || exportingWav || busy}
+            onClick={() => void handleWavExport()}
+            className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-[#E2E5EB] bg-white px-3 py-2 text-xs font-semibold text-[#111318] transition-colors hover:bg-[#F7F8FA] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {exportingWav ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : wavDownloaded ? <Check className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" /> : <Download className="h-3.5 w-3.5" aria-hidden="true" />}
+            {exportingWav ? 'Rendering' : wavDownloaded ? 'Downloaded' : 'WAV'}
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E5EB] bg-white p-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E2E5EB] bg-[#F7F8FA]">
+              <FileText className="h-5 w-5 text-[#111318]" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-[#111318]">Subtitles (.srt)</p>
+              <p className="mt-0.5 text-xs text-[#7D8594]">{subtitleMode === 'dubbed' ? 'Dubbed language' : subtitleMode === 'bilingual' ? 'Two languages' : 'Original language'} subtitle file.</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={segments.length === 0}
+            onClick={handleSrtExport}
+            className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-[#E2E5EB] bg-white px-3 py-2 text-xs font-semibold text-[#111318] transition-colors hover:bg-[#F7F8FA] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {srtDownloaded ? <Check className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" /> : <Download className="h-3.5 w-3.5" aria-hidden="true" />}
+            SRT
+          </button>
+        </div>
+      </section>
+
       <section className="overflow-hidden rounded-2xl border border-[#E2E5EB] bg-white">
         <div className="flex items-start gap-3.5 border-b border-[#E2E5EB] p-5 sm:p-6">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#F5C2B8] bg-[#FFF4F2]">
@@ -116,7 +190,10 @@ export function ExportView({
                   key={option.id}
                   type="button"
                   aria-pressed={subtitleMode === option.id}
-                  onClick={() => setSubtitleMode(option.id)}
+                  onClick={() => {
+                    setSubtitleMode(option.id);
+                    setSrtDownloaded(false);
+                  }}
                   className={`rounded-lg border px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer ${
                     subtitleMode === option.id
                       ? 'border-[#D9381E] bg-[#FFF4F2] text-[#A52B18]'
