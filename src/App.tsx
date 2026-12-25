@@ -158,17 +158,26 @@ export default function App() {
     }
   }, [targetLanguage, audioMode, tone, mode]);
 
-  // Check server MP4 export capability on mount
+  // Check the optional FFmpeg server only when the user opens MP4 export.
+  // AI dubbing, WAV and SRT use the browser directly and do not need this service.
   useEffect(() => {
+    if (view !== 'export') return;
+    let active = true;
     fetch('/api/health')
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error('MP4 export service unavailable');
+        return r.json();
+      })
       .then((data: { ffmpegAvailable?: boolean }) => {
-        if (typeof data.ffmpegAvailable === 'boolean') {
+        if (active && typeof data.ffmpegAvailable === 'boolean') {
           setFfmpegAvailable(data.ffmpegAvailable);
         }
       })
-      .catch(() => {});
-  }, []);
+      .catch(() => {
+        if (active) setFfmpegAvailable(false);
+      });
+    return () => { active = false; };
+  }, [view]);
 
   // Clean up object URLs on unmount or change
   useEffect(() => {
