@@ -39,10 +39,7 @@ class NativeMediaEngine {
     await _run(args, 'Audio extraction');
     final bytes = await File(out).readAsBytes();
     if (bytes.length < 44) throw Exception('The selected file has no readable audio track.');
-    final view = bytes.buffer.asByteData(bytes.offsetInBytes, bytes.length);
-    final byteRate = view.getUint32(28, Endian.little);
-    final dataSize = view.getUint32(40, Endian.little);
-    final duration = byteRate > 0 ? dataSize / byteRate : 0.0;
+    final duration = _wavDurationFromBytes(bytes);
     if (duration <= 0) throw Exception('Could not determine the audio duration.');
     return (audioPath: out, duration: duration);
   }
@@ -57,11 +54,43 @@ class NativeMediaEngine {
 
   Future<double> wavDuration(String filePath) async {
     final bytes = await File(filePath).readAsBytes();
+    return _wavDurationFromBytes(bytes);
+  }
+
+  // WAV files can contain optional chunks before the audio data. Find the
+  // actual fmt/data chunks instead of assuming the data size is always at byte 40.
+  double _wavDurationFromBytes(Uint8List bytes) {
     if (bytes.length < 44) return 0;
-    final view = bytes.buffer.asByteData(bytes.offsetInBytes, bytes.length);
-    final byteRate = view.getUint32(28, Endian.little);
-    final dataSize = view.getUint32(40, Endian.little);
-    return byteRate == 0 ? 0 : dataSize / byteRate;
+    final header = String.fromCharCodes(bytes.sublist(0, 4));
+    if (header != 'RIFF' && header != 'RF64') return 0;
+
+    final view = ByteData.view(bytes.buffer, bytes.offsetInBytes, bytes.length);
+    var byteRate = 0;
+    var offset = 12;
+
+    while (offset + 8 <= bytes.length) {
+      final chunkId = String.fromCharCodes(bytes.sublist(offset, offset + 4));
+      final declaredSize = view.getUint32(offset + 4, Endian.little);
+      final dataStart = offset + 8;
+      final availableSize = bytes.length - dataStart;
+
+      if (chunkId == 'fmt ' && declaredSize >= 12 && dataStart + 12 <= bytes.length) {
+        byteRate = view.getUint32(dataStart + 8, Endian.little);
+      }
+
+      if (chunkId == 'data') {
+        final dataSize = declaredSize == 0xFFFFFFFF
+            ? availableSize
+            : math.min(declaredSize, availableSize).toInt();
+        return byteRate > 0 && dataSize > 0 ? dataSize / byteRate : 0;
+      }
+
+      if (declaredSize == 0xFFFFFFFF) break;
+      final nextOffset = dataStart + declaredSize + (declaredSize.isOdd ? 1 : 0);
+      if (nextOffset <= offset || nextOffset > bytes.length) break;
+      offset = nextOffset;
+    }
+    return 0;
   }
 
   Future<String> renderMix({
