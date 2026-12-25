@@ -215,7 +215,7 @@ class _DubLiteHomeState extends State<DubLiteHome> {
           segment.audioDuration = await _media.wavDuration(segment.audioPath!);
         }));
         setState(() {
-          _completed = (i + batch.length).clamp(0, _total);
+          _completed = (i + batch.length).clamp(0, _total).toInt();
           _step = 'Generating AI voices (' + _completed.toString() + '/' + _total.toString() + ')…';
         });
       }
@@ -920,7 +920,7 @@ class _DubLiteHomeState extends State<DubLiteHome> {
                       const Text('Original audio mix', style: TextStyle(fontSize: 11, color: AppTheme.muted)),
                       Expanded(
                         child: Slider(
-                          value: project.originalGain.clamp(0, 0.35),
+                          value: project.originalGain.clamp(0, 0.35).toDouble(),
                           min: 0,
                           max: 0.35,
                           onChanged: (value) => setState(() => project.originalGain = value),
