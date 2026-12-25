@@ -1,4 +1,4 @@
-name: Build DubLite APK and Windows installer
+name: Build DubLite Native APK and Windows installer
 
 on:
   push:
@@ -9,64 +9,67 @@ permissions:
   contents: read
 
 concurrency:
-  group: dublite-installers-${{ github.sha }}
+  group: dublite-native-build
   cancel-in-progress: false
 
 jobs:
   android-apk:
-    name: Android APK
+    name: Android native APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
-          node-version: 24
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Install dependencies
-        run: npm install
-      - name: Build web assets
-        run: npm run build
-      - name: Create Android project
-        run: npx cap add android
-      - name: Sync Capacitor
-        run: npx cap sync android
-      - name: Build installable APK
-        working-directory: android
-        run: ./gradlew assembleDebug
+          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
+      - name: Create native Android project
+        run: flutter create --platforms=android --org com.ntech .
+      - name: Resolve Flutter dependencies
+        run: flutter pub get
+      - name: Build Android ARM64 APK
+        run: flutter build apk --release --target-platform android-arm64
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: DubLite-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: DubLite-Native-Android-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 30
 
   windows-installer:
-    name: Windows EXE installer
+    name: Native Windows EXE installer
     runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
         with:
-          node-version: 24
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-      - name: Install dependencies
-        run: npm install
-      - name: Build Tauri NSIS installer
-        run: npx tauri build --bundles nsis
+          channel: stable
+          flutter-version: '3.50.0'
+          cache: true
+      - name: Create native Windows project
+        run: flutter create --platforms=windows --org com.ntech .
+      - name: Resolve Flutter dependencies
+        run: flutter pub get
+      - name: Build native Windows application
+        run: flutter build windows --release
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Build EXE installer
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+          if (!$iscc) { $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' }
+          & $iscc installer\dublite.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
-          name: DubLite-Windows-Installer
-          path: src-tauri/target/release/bundle/nsis/*.exe
+          name: DubLite-Native-Windows-Installer
+          path: dist-installer/DubLite-Setup-*.exe
           if-no-files-found: error
           retention-days: 30
