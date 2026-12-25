@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
@@ -34,7 +37,10 @@ class GeminiService {
       throw GeminiRequestException(error?.toString() ??
           'Gemini request failed with HTTP ' + response.statusCode.toString(), response.statusCode);
     }
-    if (data['status'] == 'failed') throw Exception(_errorText(data));
+    if (data['status'] == 'failed') {
+      final message = _errorText(data);
+      throw GeminiRequestException(message, _failureStatus(data, message));
+    }
     return data;
   }
 
@@ -47,10 +53,40 @@ class GeminiService {
     return 'Gemini request failed.';
   }
 
-  bool _isQuota(Object error) {
-    final text = error.toString().toLowerCase();
-    return (error is GeminiRequestException && error.status == 429) ||
-        text.contains('resource_exhausted') || text.contains('quota') || text.contains('rate limit');
+  int _failureStatus(Map<String, dynamic> data, String message) {
+    final error = data['error'];
+    if (error is Map) {
+      for (final key in ['code', 'status_code', 'statusCode']) {
+        final value = error[key];
+        if (value is int) return value;
+        final parsed = int.tryParse(value?.toString() ?? '');
+        if (parsed != null && parsed >= 100) return parsed;
+      }
+    }
+    return _looksLikeTemporaryFailure(message) ? 503 : 400;
+  }
+
+  bool _looksLikeTemporaryFailure(String message) {
+    final value = message.toLowerCase();
+    return value.contains('high demand') ||
+        value.contains('overloaded') || value.contains('overload') ||
+        value.contains('temporarily unavailable') || value.contains('service unavailable') ||
+        value.contains('resource_exhausted') || value.contains('quota') ||
+        value.contains('rate limit') || value.contains('try again later') ||
+        value.contains('internal server error');
+  }
+
+  bool _isRetryable(Object error) {
+    if (error is GeminiRequestException) {
+      final status = error.status;
+      if (status == 408 || status == 425 || status == 429 || (status >= 500 && status <= 599)) {
+        return true;
+      }
+    }
+    if (error is TimeoutException || error is SocketException || error is http.ClientException) {
+      return true;
+    }
+    return _looksLikeTemporaryFailure(error.toString());
   }
 
   Future<Map<String, dynamic>> _fallback(
@@ -59,15 +95,26 @@ class GeminiService {
     Map<String, dynamic> Function(String model) build,
   ) async {
     Object? last;
-    for (var i = 0; i < models.length; i++) {
-      try {
-        return await _post(version, models[i], build(models[i]));
-      } catch (error) {
-        last = error;
-        if (!_isQuota(error) || i == models.length - 1) rethrow;
+    const retriesPerModel = 2;
+
+    for (var modelIndex = 0; modelIndex < models.length; modelIndex++) {
+      final model = models[modelIndex];
+      for (var attempt = 0; attempt <= retriesPerModel; attempt++) {
+        try {
+          return await _post(version, model, build(model));
+        } catch (error) {
+          last = error;
+          if (!_isRetryable(error)) rethrow;
+          if (attempt < retriesPerModel) {
+            final backoffMs = 1000 * (1 << attempt);
+            final jitterMs = Random().nextInt(400);
+            await Future.delayed(Duration(milliseconds: backoffMs + jitterMs));
+          }
+        }
       }
+      // The current model stayed unavailable after retries; try the next supported model.
     }
-    throw last ?? Exception('Gemini models are unavailable.');
+    throw last ?? Exception('Gemini models are temporarily unavailable. Please try again later.');
   }
 
   String _outputText(Map<String, dynamic> result) {
