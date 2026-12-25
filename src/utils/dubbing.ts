@@ -75,8 +75,10 @@ export function buildSegmentCacheKey(
   text: string,
   targetLanguage: string,
   voice: VoiceName,
+  style = '',
 ): string {
-  return `${targetLanguage.trim().toLowerCase()}|${voice}|${text.trim().replace(/\s+/g, ' ')}`;
+  const normalizedStyle = style.trim().replace(/\s+/g, ' ').toLowerCase();
+  return `${targetLanguage.trim().toLowerCase()}|${voice}|${normalizedStyle}|${text.trim().replace(/\s+/g, ' ')}`;
 }
 
 export interface FitResult {
@@ -131,14 +133,14 @@ export function parseTimecode(input: string): number {
 }
 
 /**
- * Computes optimal playback rate so dubbed speech fits naturally into its slot.
- * Clamps adjustment between 0.9x and maxSpeed (default 1.35x) so voices stay natural.
+ * Computes a gentle playback adjustment so dubbed speech fits its slot without an artificial chipmunk effect.
+ * Keeps speed changes subtle (default maximum 1.16x); very long lines remain visibly over budget instead of being forced unnaturally fast.
  */
 export function computeSegmentFit(
   slotDuration: number,
   audioDuration: number | undefined,
   autoFit = true,
-  maxSpeed = 1.35,
+  maxSpeed = 1.16,
 ): FitResult {
   if (!audioDuration || audioDuration <= 0 || slotDuration <= 0) {
     return { playbackRate: 1, overflowSec: 0, status: 'exact', label: 'Ready' };

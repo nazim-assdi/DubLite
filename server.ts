@@ -32,8 +32,8 @@ const TEXT_MODEL_FALLBACKS = [
   'gemini-3.5-flash-lite',
 ];
 const TTS_MODEL_FALLBACKS = [
-  'gemini-3.8-flash-lite-tts',
   'gemini-3.8-flash-tts',
+  'gemini-3.8-flash-lite-tts',
 ];
 
 function getGeminiApiKey(req: Request): string {
@@ -79,10 +79,10 @@ const ALLOWED_TONES = new Set(['natural', 'formal', 'casual', 'concise']);
 const MAX_BASE64_BYTES = 28 * 1024 * 1024;
 
 const TONE_INSTRUCTIONS: Record<string, string> = {
-  natural: 'Translate naturally, preserving idiom, emotion, and speaking cadence.',
-  concise: 'Translate concisely with tight syllable counts so dubbed speech matches the original duration for lip-sync.',
-  casual: 'Translate in a relaxed, conversational everyday register.',
-  formal: 'Translate in a polished, professional broadcast register.',
+  natural: 'Write fluent, idiomatic spoken dialogue that preserves the speaker’s intent, subtext, emotion, and natural rhythm.',
+  concise: 'Use the shortest natural phrasing that preserves every important meaning and fits the original speaking window without sounding rushed.',
+  casual: 'Use relaxed, native everyday speech and natural contractions where appropriate; avoid stiff or textbook phrasing.',
+  formal: 'Use clear, polished spoken language suitable for a professional scene; avoid unnecessarily literary or robotic wording.',
 };
 
 const SUBTITLE_FORCE_STYLES: Record<string, string> = {
@@ -292,12 +292,14 @@ app.post('/api/transcribe-and-translate', async (req: Request, res: Response) =>
       `Target dubbing language: ${targetLanguage}.`,
       toneNote,
       durationHint,
-      'Break speech into natural, playable dubbing phrases (typically 1.5 to 6 seconds each). Avoid overlapping segments.',
+      'Translate for the ear, not the page: use idiomatic target-language word order, natural spoken phrasing, and punctuation that guides real speech. Do not translate word-for-word or sound like subtitles being read aloud.',
+      'Preserve the speaker’s meaning, intent, humour, relationships, names, facts, and subtext. Use contractions or everyday expressions only where native speakers would naturally use them; do not invent information or unnecessary filler.',
+      'Break speech at genuine pauses, breaths, and speaker turns into complete, playable thought units (typically 1.5 to 6 seconds). Do not split a phrase mechanically just to hit a duration.',
       'Detect distinct speakers from the audio and use stable labels such as Speaker 1, Speaker 2, and Speaker 3. Reuse the same label for the same person in every segment.',
       'Assign each speaker one consistent vocal gender, male or female, based on the audible voice. Never switch a speaker identity or gender between segments.',
       `Every translatedText must be written only in the single requested target language: ${targetLanguage}. Never return two or three language alternatives, bilingual mixtures, transliterations, language labels, or explanations.`,
-      'Include a short delivery emotion cue (e.g., "Warm, conversational", "Calm, informative", "Upbeat, enthusiastic").',
-      'Match speaking length closely so the translated line fits comfortably inside its time slot when spoken aloud.',
+      'For each segment, give a brief, specific voice-acting cue grounded in the audible performance (for example: quietly worried, dryly amused, breathless urgency, restrained anger). Describe vocal delivery rather than merely the topic; use neutral conversational delivery when emotion is unclear.',
+      'Keep the translated line close to the original spoken duration at a natural pace. Prefer a concise idiomatic rewrite over fast or unnaturally compressed speech; preserve important details.',
     ];
     if (verbatimTranscript) {
       promptParts.push(`Reference verbatim transcript (use for accuracy, then time-align to the audio):\n"""\n${verbatimTranscript.slice(0, 12000)}\n"""`);
@@ -349,7 +351,10 @@ app.post('/api/transcribe-and-translate', async (req: Request, res: Response) =>
                     },
                     originalText: { type: 'string' },
                     translatedText: { type: 'string' },
-                    emotion: { type: 'string' },
+                    emotion: {
+                      type: 'string',
+                      description: 'Short, specific voice-acting direction for this line, grounded in the audible delivery; neutral conversational if unclear. This is metadata, never spoken text.',
+                    },
                   },
                   required: ['start', 'end', 'speaker', 'gender', 'originalText', 'translatedText'],
                 },
@@ -435,10 +440,12 @@ app.post('/api/translate-segments', async (req: Request, res: Response) => {
         ai.interactions.create({
         model,
         system_instruction:
-          'You are an expert dubbing translator. Translate each line accurately while matching the duration budget in seconds so spoken audio fits naturally.',
+          'You are a professional screen-dubbing translator and dialogue adapter. Write lines as a native actor would naturally say them, not as literal subtitles. Preserve meaning, intent, subtext, character relationships, and factual details while keeping each line speakable within its time budget.',
         input: [
           `Target language: ${targetLanguage}`,
           TONE_INSTRUCTIONS[tone],
+          'Use natural spoken word order, idioms, conversational punctuation, and appropriate contractions. Avoid stiff, bookish, or word-for-word phrasing. Do not add explanations, speaker labels, or details that are not in the source.',
+          'Keep one output per input id. Add a short, specific voice-acting cue only when the emotion is clear; otherwise use neutral conversational delivery.',
           'Return one entry per input id with its translatedText and a brief delivery emotion cue.',
           JSON.stringify(sanitized),
         ].join('\n\n'),
@@ -498,14 +505,16 @@ app.post('/api/synthesize-segment', async (req: Request, res: Response) => {
     const languageCode = typeof body.languageCode === 'string' && /^[a-z]{2,3}(-[A-Za-z0-9]{2,4})?$/.test(body.languageCode.trim())
       ? body.languageCode.trim()
       : undefined;
-    const style = typeof body.style === 'string' ? body.style.trim().slice(0, 140) : '';
+    const style = typeof body.style === 'string'
+      ? body.style.trim().replace(/\\s+/g, ' ').slice(0, 100)
+      : '';
 
     if (!text) {
       res.status(400).json({ error: 'Segment text cannot be empty.' });
       return;
     }
 
-    const cacheKey = `${voice}|${languageCode || 'auto'}|${text.replace(/\s+/g, ' ').toLowerCase()}`;
+    const cacheKey = `${voice}|${languageCode || 'auto'}|${style.toLowerCase()}|${text.replace(/\s+/g, ' ').toLowerCase()}`;
     const cached = ttsCache.get(cacheKey);
     if (cached) {
       res.json({
