@@ -31,6 +31,18 @@ jobs:
         run: |
           rm -rf lib
           cp -R "$RUNNER_TEMP/dublite-lib" lib
+      - name: Enable Android internet permission for Gemini
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text(encoding="utf-8")
+          permission = '    <uses-permission android:name="android.permission.INTERNET" />'
+          if "android.permission.INTERNET" not in content:
+              content = content.replace("<application", permission + "\\n    <application", 1)
+              manifest.write_text(content, encoding="utf-8")
+          PY
       - name: Resolve Flutter dependencies
         run: flutter pub get
       - name: Analyze native Dart code
