@@ -6,6 +6,8 @@ export type DubbingTone = 'natural' | 'formal' | 'casual' | 'concise';
 
 export type SubtitleMode = 'dubbed' | 'bilingual' | 'original' | 'off';
 
+export type SubtitleStyle = 'modern' | 'cinematic' | 'bold' | 'minimal';
+
 export type VoiceName = 'Kore' | 'Puck' | 'Charon' | 'Fenrir' | 'Zephyr';
 
 export type VoiceEngine = 'lite' | 'studio';

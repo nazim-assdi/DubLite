@@ -55,6 +55,7 @@ export function DropzoneView({
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
+  const [editingApiKey, setEditingApiKey] = useState(!geminiApiKey);
 
   useEffect(() => {
     return () => {
@@ -361,20 +362,62 @@ export function DropzoneView({
         </div>
 
         <div className="mt-4 max-w-xl">
-          <label htmlFor="gemini-api-key" className="block text-xs font-medium text-[#5A6270] mb-1.5">
-            Gemini API key
-          </label>
-          <input
-            id="gemini-api-key"
-            type="password"
-            value={geminiApiKey}
-            onChange={(e) => onGeminiApiKeyChange(e.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="Paste your Gemini API key"
-            className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E2E5EB] rounded-lg text-[#111318] placeholder:text-[#9AA2AE] hover:border-[#C7CDD8] focus-visible:outline-2 focus-visible:outline-offset-2 min-h-[42px]"
-          />
-          <p className="mt-1.5 text-xs text-[#7D8594]">Used only for Gemini API requests. Kept in memory for this session; refreshing the page clears it.</p>
+          {geminiApiKey && !editingApiKey ? (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-[#CDE8D5] bg-[#F4FBF6] px-3.5 py-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-[#17643A]">Gemini API key saved</p>
+                <p className="mt-0.5 text-xs text-[#5A7664]">Hidden for this session ·••••••••</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingApiKey(true)}
+                className="shrink-0 rounded-lg border border-[#CDE8D5] bg-white px-3 py-2 text-xs font-semibold text-[#17643A] hover:bg-[#EAF7EE] cursor-pointer"
+              >
+                Change key
+              </button>
+            </div>
+          ) : (
+            <>
+              <label htmlFor="gemini-api-key" className="block text-xs font-medium text-[#5A6270] mb-1.5">
+                Gemini API key
+              </label>
+              <input
+                id="gemini-api-key"
+                type="password"
+                value={geminiApiKey}
+                onChange={(e) => onGeminiApiKeyChange(e.target.value)}
+                autoComplete="new-password"
+                spellCheck={false}
+                placeholder="Paste your Gemini API key"
+                className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E2E5EB] rounded-lg text-[#111318] placeholder:text-[#9AA2AE] hover:border-[#C7CDD8] focus-visible:outline-2 focus-visible:outline-offset-2 min-h-[42px]"
+              />
+              <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-[#7D8594]">The key stays in session memory and is never shown after you hide it. Refreshing clears it.</p>
+                <div className="flex items-center gap-2">
+                  {geminiApiKey && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onGeminiApiKeyChange('');
+                        setEditingApiKey(true);
+                      }}
+                      className="text-xs font-medium text-[#8F2110] hover:underline cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={!geminiApiKey.trim()}
+                    onClick={() => setEditingApiKey(false)}
+                    className="rounded-lg bg-[#111318] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#252A34] disabled:opacity-40 cursor-pointer"
+                  >
+                    Hide key
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         {/* Actions */}

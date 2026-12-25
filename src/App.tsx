@@ -9,6 +9,7 @@ import type {
   ProjectInfo,
   StudioView,
   SubtitleMode,
+  SubtitleStyle,
 } from './types';
 import {
   assignAutoVoices,
@@ -100,8 +101,6 @@ export default function App() {
     total: 0,
   });
   const [error, setError] = useState<string | null>(null);
-  const [exportingVideo, setExportingVideo] = useState(false);
-  const [exportVideoProgress, setExportVideoProgress] = useState(0);
 
   // Audio refs
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -830,24 +829,9 @@ export default function App() {
     }
   };
 
-  const handleExportAudio = async () => {
-    if (!project) return;
-    const blob = await renderMixedWavBlob({
-      duration: project.duration,
-      segments,
-      dubBuffers: dubBuffersRef.current,
-      originalBuffer: originalBufferRef.current,
-      originalGain,
-      dubGain,
-      autoFit,
-    });
-    const stem = `${sanitizeFilename(project.fileName)}_${sanitizeFilename(project.targetLanguage)}`;
-    triggerDownload(blob, `${stem}_dubbed.wav`);
-  };
-
   const handleExportMp4 = async (options: {
-    burnSubtitles: boolean;
     subtitleMode: Exclude<SubtitleMode, 'off'>;
+    subtitleStyle: SubtitleStyle;
   }) => {
     if (!project) return;
     const wavBlob = await renderMixedWavBlob({
@@ -867,7 +851,7 @@ export default function App() {
     if (project.mediaKind === 'video' && sourceFile) {
       if (sourceFile.size > 48 * 1024 * 1024) {
         throw new Error(
-          'Video exceeds 48 MB for server MP4 export. Use Browser WebM or download the HyperFrames composition to render locally.',
+          'Video exceeds 48 MB for FFmpeg server export. Please use a shorter or smaller video file.',
         );
       }
       videoBase64 = arrayBufferToBase64(await sourceFile.arrayBuffer());
@@ -879,8 +863,9 @@ export default function App() {
       audioBase64,
       videoBase64,
       videoExt,
-      burnSubtitles: options.burnSubtitles,
-      srtContent: options.burnSubtitles ? formatSRT(segments, options.subtitleMode) : undefined,
+      burnSubtitles: true,
+      srtContent: formatSRT(segments, options.subtitleMode),
+      subtitleStyle: options.subtitleStyle,
       title: project.fileName,
     });
 
@@ -888,96 +873,7 @@ export default function App() {
     triggerDownload(mp4Blob, `${stem}_dubbed.mp4`);
   };
 
-  const handleExportVideo = async () => {
-    if (!project || project.mediaKind !== 'video' || !mediaUrl) return;
-    stopPlayback();
-    setExportingVideo(true);
-    setExportVideoProgress(0);
 
-    try {
-      const audioBlob = await renderMixedWavBlob({
-        duration: project.duration,
-        segments,
-        dubBuffers: dubBuffersRef.current,
-        originalBuffer: originalBufferRef.current,
-        originalGain,
-        dubGain,
-        autoFit,
-      });
-
-      const hiddenVideo = document.createElement('video');
-      hiddenVideo.src = mediaUrl;
-      hiddenVideo.muted = true;
-      hiddenVideo.playsInline = true;
-      await new Promise<void>((resolve, reject) => {
-        hiddenVideo.onloadedmetadata = () => resolve();
-        hiddenVideo.onerror = () => reject(new Error('Could not read video frames for export.'));
-      });
-
-      const width = hiddenVideo.videoWidth || 1280;
-      const height = hiddenVideo.videoHeight || 720;
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      const ctx2d = canvas.getContext('2d');
-      if (!ctx2d) throw new Error('Canvas export is unavailable in this browser.');
-
-      const audioCtx = await ensureAudioCtx();
-      const mixedArr = await audioBlob.arrayBuffer();
-      const mixedBuf = await audioCtx.decodeAudioData(mixedArr);
-      const dest = audioCtx.createMediaStreamDestination();
-      const audioSrc = audioCtx.createBufferSource();
-      audioSrc.buffer = mixedBuf;
-      audioSrc.connect(dest);
-
-      const canvasStream = canvas.captureStream(30);
-      const combined = new MediaStream([
-        ...canvasStream.getVideoTracks(),
-        ...dest.stream.getAudioTracks(),
-      ]);
-
-      const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
-        ? 'video/webm;codecs=vp9,opus'
-        : 'video/webm';
-      const recorder = new MediaRecorder(combined, { mimeType });
-      const chunks: Blob[] = [];
-      recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunks.push(ev.data);
-      };
-
-      const finished = new Promise<Blob>((resolve) => {
-        recorder.onstop = () => resolve(new Blob(chunks, { type: 'video/webm' }));
-      });
-
-      recorder.start();
-      audioSrc.start(0);
-      await hiddenVideo.play();
-
-      await new Promise<void>((resolve) => {
-        const draw = () => {
-          ctx2d.drawImage(hiddenVideo, 0, 0, width, height);
-          const pct = Math.min(1, hiddenVideo.currentTime / Math.max(0.1, hiddenVideo.duration || project.duration));
-          setExportVideoProgress(pct);
-          if (hiddenVideo.ended || hiddenVideo.paused) {
-            resolve();
-            return;
-          }
-          requestAnimationFrame(draw);
-        };
-        requestAnimationFrame(draw);
-        hiddenVideo.onended = () => resolve();
-      });
-
-      audioSrc.stop();
-      recorder.stop();
-      const outBlob = await finished;
-      const stem = `${sanitizeFilename(project.fileName)}_${sanitizeFilename(project.targetLanguage)}`;
-      triggerDownload(outBlob, `${stem}_dubbed.webm`);
-    } finally {
-      setExportingVideo(false);
-      setExportVideoProgress(0);
-    }
-  };
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F7F8FA] text-[#111318]">
@@ -1286,9 +1182,6 @@ export default function App() {
             <ExportView
               project={project}
               segments={segments}
-              originalGain={originalGain}
-              dubGain={dubGain}
-              autoFit={autoFit}
               exportableCount={
                 segments.filter(
                   (s) =>
@@ -1301,13 +1194,8 @@ export default function App() {
                 setProject((p) => (p ? { ...p, audioMode: 'ai-lite' } : p));
                 await synthesizeBatch(segments, project.targetLanguage, 'ai-lite');
               }}
-              onExportAudio={handleExportAudio}
               onExportMp4={handleExportMp4}
-              onExportVideo={handleExportVideo}
-              canExportVideo={project.mediaKind === 'video' && Boolean(mediaUrl)}
               ffmpegAvailable={ffmpegAvailable}
-              exportingVideo={exportingVideo}
-              exportVideoProgress={exportVideoProgress}
               busy={progress.active}
             />
           )}

@@ -4,37 +4,69 @@ import { POPULAR_LANGUAGES } from './languages';
 const AUTO_MALE_VOICES: VoiceName[] = ['Puck', 'Charon', 'Fenrir'];
 const AUTO_FEMALE_VOICES: VoiceName[] = ['Kore', 'Zephyr'];
 
-/** Normalizes arbitrary gender strings from speech analysis into 'male' | 'female'. */
+/** Normalize common gender labels returned by speech-analysis models. */
 export function normalizeGender(raw: unknown): SpeakerGender {
-  const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-  if (s === 'male' || s === 'm' || s === 'man' || s === 'boy') return 'male';
+  const value = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (/^(male|m|man|boy|masculine|masc)$/.test(value) || /\b(male|masculine|man|boy)\b/.test(value)) {
+    return 'male';
+  }
+  if (/^(female|f|woman|girl|feminine|fem)$/.test(value) || /\b(female|feminine|woman|girl)\b/.test(value)) {
+    return 'female';
+  }
   return 'female';
 }
 
+function normalizeSpeakerKey(raw: unknown): string {
+  const value = typeof raw === 'string' ? raw : '';
+  const normalized = value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[._-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const numbered = normalized.match(/^(?:speaker|spk|person|voice)\s*#?\s*(\d+)$/);
+  if (numbered) return `speaker ${numbered[1]}`;
+  return normalized || 'speaker 1';
+}
+
 /**
- * Automatically assigns natural, consistent male/female voices per distinct speaker
- * based on detected vocal gender (zero manual voice selection required).
+ * Assign one consistent voice to each distinct speaker. Male speakers only
+ * receive male voices and female speakers only receive female voices. Speaker
+ * identity and gender are fixed from that speaker's first chronological line.
  */
 export function assignAutoVoices(segments: DubSegment[]): DubSegment[] {
+  const speakerGender = new Map<string, SpeakerGender>();
   const speakerVoice = new Map<string, VoiceName>();
   let maleIdx = 0;
   let femaleIdx = 0;
 
-  return segments.map((seg) => {
-    const gender = normalizeGender(seg.gender);
-    const key = `${seg.speaker.trim().toLowerCase()}|${gender}`;
-    let voice = speakerVoice.get(key);
-    if (!voice) {
-      if (gender === 'male') {
-        voice = AUTO_MALE_VOICES[maleIdx % AUTO_MALE_VOICES.length];
-        maleIdx += 1;
-      } else {
-        voice = AUTO_FEMALE_VOICES[femaleIdx % AUTO_FEMALE_VOICES.length];
-        femaleIdx += 1;
-      }
-      speakerVoice.set(key, voice);
+  const chronological = segments
+    .map((segment, index) => ({ segment, index }))
+    .sort((a, b) => a.segment.start - b.segment.start || a.index - b.index);
+
+  for (const { segment } of chronological) {
+    const speakerKey = normalizeSpeakerKey(segment.speaker);
+    if (speakerVoice.has(speakerKey)) continue;
+
+    const gender = normalizeGender(segment.gender);
+    speakerGender.set(speakerKey, gender);
+    if (gender === 'male') {
+      speakerVoice.set(speakerKey, AUTO_MALE_VOICES[maleIdx % AUTO_MALE_VOICES.length]);
+      maleIdx += 1;
+    } else {
+      speakerVoice.set(speakerKey, AUTO_FEMALE_VOICES[femaleIdx % AUTO_FEMALE_VOICES.length]);
+      femaleIdx += 1;
     }
-    return { ...seg, gender, voice };
+  }
+
+  return segments.map((segment) => {
+    const speakerKey = normalizeSpeakerKey(segment.speaker);
+    const gender = speakerGender.get(speakerKey) ?? normalizeGender(segment.gender);
+    return {
+      ...segment,
+      gender,
+      voice: speakerVoice.get(speakerKey) ?? (gender === 'male' ? 'Puck' : 'Kore'),
+    };
   });
 }
 

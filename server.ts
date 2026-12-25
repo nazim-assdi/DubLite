@@ -85,6 +85,13 @@ const TONE_INSTRUCTIONS: Record<string, string> = {
   formal: 'Translate in a polished, professional broadcast register.',
 };
 
+const SUBTITLE_FORCE_STYLES: Record<string, string> = {
+  modern: 'FontName=Arial,FontSize=23,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00141414,BorderStyle=1,Outline=2,Shadow=2,MarginV=42,Alignment=2',
+  cinematic: 'FontName=Georgia,FontSize=23,Bold=0,PrimaryColour=&H0000DFFF,OutlineColour=&H00111111,BorderStyle=1,Outline=2,Shadow=3,MarginV=50,Alignment=2',
+  bold: 'FontName=Arial,FontSize=27,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00101010,BackColour=&H99000000,BorderStyle=3,Outline=1,Shadow=1,MarginV=48,Alignment=2',
+  minimal: 'FontName=Arial,FontSize=20,Bold=0,PrimaryColour=&H00FFFFFF,OutlineColour=&H00202020,BorderStyle=1,Outline=1,Shadow=1,MarginV=34,Alignment=2',
+};
+
 function normalizeMime(raw: string): string {
   const base = raw.split(';')[0].trim().toLowerCase();
   if (base === 'audio/m4a' || base === 'audio/x-m4a') return 'audio/mp4';
@@ -286,7 +293,9 @@ app.post('/api/transcribe-and-translate', async (req: Request, res: Response) =>
       toneNote,
       durationHint,
       'Break speech into natural, playable dubbing phrases (typically 1.5 to 6 seconds each). Avoid overlapping segments.',
-      'Detect distinct speakers when present ("Speaker 1", "Speaker 2", etc.) AND detect each speaker\'s vocal gender ("male" or "female") from voice pitch and timbre.',
+      'Detect distinct speakers from the audio and use stable labels such as Speaker 1, Speaker 2, and Speaker 3. Reuse the same label for the same person in every segment.',
+      'Assign each speaker one consistent vocal gender, male or female, based on the audible voice. Never switch a speaker identity or gender between segments.',
+      `Every translatedText must be written only in the single requested target language: ${targetLanguage}. Never return two or three language alternatives, bilingual mixtures, transliterations, language labels, or explanations.`,
       'Include a short delivery emotion cue (e.g., "Warm, conversational", "Calm, informative", "Upbeat, enthusiastic").',
       'Match speaking length closely so the translated line fits comfortably inside its time slot when spoken aloud.',
     ];
@@ -571,7 +580,7 @@ app.post('/api/synthesize-segment', async (req: Request, res: Response) => {
 app.post('/api/export-mp4', async (req: Request, res: Response) => {
   if (!ffmpegAvailable) {
     res.status(503).json({
-      error: 'FFmpeg is unavailable on this server. Download the HyperFrames composition or WebM video instead.',
+      error: 'FFmpeg is unavailable on this server. Install an FFmpeg build with libass subtitle support to export video.',
     });
     return;
   }
@@ -583,8 +592,10 @@ app.post('/api/export-mp4', async (req: Request, res: Response) => {
     const videoBase64 = typeof body.videoBase64 === 'string' ? body.videoBase64.trim() : '';
     const rawExt = typeof body.videoExt === 'string' ? body.videoExt.toLowerCase().replace(/[^a-z0-9]/g, '') : 'mp4';
     const videoExt = ALLOWED_VIDEO_EXTS.has(rawExt) ? rawExt : 'mp4';
-    const burnSubtitles = body.burnSubtitles === true;
+    const burnSubtitles = body.burnSubtitles !== false;
     const srtContent = typeof body.srtContent === 'string' ? body.srtContent.slice(0, 200_000) : '';
+    const requestedSubtitleStyle = typeof body.subtitleStyle === 'string' ? body.subtitleStyle : 'modern';
+    const subtitleForceStyle = SUBTITLE_FORCE_STYLES[requestedSubtitleStyle] ?? SUBTITLE_FORCE_STYLES.modern;
 
     if (!audioBase64) {
       res.status(400).json({ error: 'Missing dubbed audio data for MP4 export.' });
@@ -592,7 +603,7 @@ app.post('/api/export-mp4', async (req: Request, res: Response) => {
     }
     if (audioBase64.length > 40 * 1024 * 1024 || videoBase64.length > 70 * 1024 * 1024) {
       res.status(413).json({
-        error: 'Video file is too large for server MP4 export. Use the HyperFrames composition export to render locally.',
+        error: 'Media file is too large for FFmpeg server export. Please use a shorter or smaller file.',
       });
       return;
     }
@@ -611,6 +622,10 @@ app.post('/api/export-mp4', async (req: Request, res: Response) => {
     fs.writeFileSync(audioPath, Buffer.from(audioBase64, 'base64'));
 
     const hasSrt = burnSubtitles && srtContent.trim().length > 0;
+    if (burnSubtitles && !hasSrt) {
+      res.status(400).json({ error: 'No subtitle text is available to burn into the exported video.' });
+      return;
+    }
     let srtPath = '';
     if (hasSrt) {
       srtPath = resolveInside('subs.srt');
@@ -629,7 +644,7 @@ app.post('/api/export-mp4', async (req: Request, res: Response) => {
         const escapedSrt = srtPath.replace(/\\/g, '/').replace(/:/g, '\\:');
         args.push(
           '-vf',
-          `subtitles='${escapedSrt}':force_style='FontSize=20,PrimaryColour=&H00FFFFFF,BackColour=&H88000000,BorderStyle=3,Outline=1,MarginV=28'`,
+          `subtitles='${escapedSrt}':force_style='${subtitleForceStyle}'`,
           '-c:v',
           'libx264',
           '-preset',
@@ -659,7 +674,7 @@ app.post('/api/export-mp4', async (req: Request, res: Response) => {
         const escapedSrt = srtPath.replace(/\\/g, '/').replace(/:/g, '\\:');
         args.push(
           '-filter_complex',
-          `${waveFilter},subtitles='${escapedSrt}':force_style='FontSize=22,PrimaryColour=&H00FFFFFF,BackColour=&H88000000,BorderStyle=3,MarginV=48'[v]`,
+          `${waveFilter},subtitles='${escapedSrt}':force_style='${subtitleForceStyle}'[v]`,
           '-map',
           '[v]',
         );

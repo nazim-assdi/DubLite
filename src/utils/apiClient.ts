@@ -1,4 +1,4 @@
-import type { DubSegment, DubbingMode, DubbingTone, VoiceName } from '../types';
+import type { DubSegment, DubbingMode, DubbingTone, SubtitleStyle, VoiceName } from '../types';
 
 let activeGeminiApiKey = '';
 
@@ -82,6 +82,7 @@ export async function exportMp4ViaServer(params: {
   videoExt?: string;
   srtContent?: string;
   burnSubtitles?: boolean;
+  subtitleStyle?: SubtitleStyle;
   title?: string;
 }): Promise<Blob> {
   const res = await fetch('/api/export-mp4', {
