@@ -8,10 +8,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: dublite-native-build
-  cancel-in-progress: false
-
 jobs:
   android-apk:
     name: Android native APK
@@ -25,10 +21,20 @@ jobs:
           channel: stable
           flutter-version: '3.50.0'
           cache: true
+      - name: Preserve native Dart source
+        shell: bash
+        run: cp -R lib "$RUNNER_TEMP/dublite-lib"
       - name: Create native Android project
         run: flutter create --platforms=android --org com.ntech .
+      - name: Restore native Dart source
+        shell: bash
+        run: |
+          rm -rf lib
+          cp -R "$RUNNER_TEMP/dublite-lib" lib
       - name: Resolve Flutter dependencies
         run: flutter pub get
+      - name: Analyze native Dart code
+        run: flutter analyze --no-pub
       - name: Build Android ARM64 APK
         run: flutter build apk --release --target-platform android-arm64
       - name: Upload APK
@@ -51,10 +57,20 @@ jobs:
           channel: stable
           flutter-version: '3.50.0'
           cache: true
+      - name: Preserve native Dart source
+        shell: pwsh
+        run: Copy-Item -Path lib -Destination "$env:RUNNER_TEMP\dublite-lib" -Recurse
       - name: Create native Windows project
         run: flutter create --platforms=windows --org com.ntech .
+      - name: Restore native Dart source
+        shell: pwsh
+        run: |
+          Remove-Item -Path lib -Recurse -Force
+          Copy-Item -Path "$env:RUNNER_TEMP\dublite-lib" -Destination lib -Recurse
       - name: Resolve Flutter dependencies
         run: flutter pub get
+      - name: Analyze native Dart code
+        run: flutter analyze --no-pub
       - name: Build native Windows application
         run: flutter build windows --release
       - name: Install Inno Setup
