@@ -72,7 +72,7 @@ class DubProject {
   final bool sourceIsVideo;
   final String audioPath;
   final double duration;
-  final String detectedLanguage;
+  String detectedLanguage;
   String targetLanguage;
   List<DubSegment> segments;
   String? mixedWavPath;
