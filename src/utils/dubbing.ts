@@ -140,7 +140,7 @@ export function computeSegmentFit(
   slotDuration: number,
   audioDuration: number | undefined,
   autoFit = true,
-  maxSpeed = 1.16,
+  maxSpeed = 1.08,
 ): FitResult {
   if (!audioDuration || audioDuration <= 0 || slotDuration <= 0) {
     return { playbackRate: 1, overflowSec: 0, status: 'exact', label: 'Ready' };

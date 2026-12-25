@@ -72,7 +72,7 @@ export default function App() {
   const [geminiApiKey, setGeminiApiKey] = useState('');
   const [showGeminiKeyPanel, setShowGeminiKeyPanel] = useState(false);
   const [targetLanguage, setTargetLanguage] = useState<string>(saved.targetLanguage || 'Spanish');
-  const [audioMode, setAudioMode] = useState<DubAudioMode>(saved.audioMode || 'system');
+  const [audioMode, setAudioMode] = useState<DubAudioMode>(saved.audioMode || 'ai-lite');
   const [tone, setTone] = useState<DubbingTone>(saved.tone || 'natural');
   const [mode, setMode] = useState<DubbingMode>(saved.mode || 'fast');
   const [ffmpegAvailable, setFfmpegAvailable] = useState<boolean>(true);
@@ -993,6 +993,7 @@ export default function App() {
                   const value = event.target.value;
                   setGeminiApiKey(value);
                   setApiClientGeminiApiKey(value);
+                  if (value.trim()) setAudioMode('ai-lite');
                 }}
                 autoComplete="new-password"
                 spellCheck={false}
