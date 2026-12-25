@@ -185,7 +185,7 @@ class NativeMediaEngine {
     final session = await FFmpegKit.executeWithArguments(args);
     final code = await session.getReturnCode();
     if (!ReturnCode.isSuccess(code)) {
-      final logs = await session.getAllLogsAsString();
+      final logs = await session.getOutput();
       final useful = logs.trim().split('\n').where((line) => line.trim().isNotEmpty).toList();
       final start = math.max(0, useful.length - 5).toInt();
       final details = useful.isEmpty ? '' : '\n' + useful.skip(start).join('\n');
