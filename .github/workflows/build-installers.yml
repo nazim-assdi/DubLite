@@ -31,20 +31,24 @@ jobs:
         run: |
           rm -rf lib
           cp -R "$RUNNER_TEMP/dublite-lib" lib
-      - name: Enable Android internet permission for Gemini
+      - name: Enable Android internet permission and app label
         shell: bash
         run: |
           python - <<'PY'
           from pathlib import Path
+          import re
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           content = manifest.read_text(encoding="utf-8")
           permission = '    <uses-permission android:name="android.permission.INTERNET" />'
           if "android.permission.INTERNET" not in content:
               content = content.replace("<application", permission + "\n    <application", 1)
-              manifest.write_text(content, encoding="utf-8")
+          content = re.sub(r'android:label="[^"]+"', 'android:label="DubLite"', content, count=1)
+          manifest.write_text(content, encoding="utf-8")
           PY
       - name: Resolve Flutter dependencies
         run: flutter pub get
+      - name: Generate Android launcher icon
+        run: dart run flutter_launcher_icons -f flutter_launcher_icons_android.yaml
       - name: Analyze native Dart code
         run: flutter analyze --no-pub --no-fatal-infos
       - name: Build Android ARM64 APK
@@ -81,6 +85,15 @@ jobs:
           Copy-Item -Path "$env:RUNNER_TEMP\dublite-lib" -Destination lib -Recurse
       - name: Resolve Flutter dependencies
         run: flutter pub get
+      - name: Generate Windows launcher icon
+        run: dart run flutter_launcher_icons -f flutter_launcher_icons_windows.yaml
+      - name: Set native Windows window title
+        shell: pwsh
+        run: |
+          $runner = 'windows\runner\main.cpp'
+          $source = Get-Content -Path $runner -Raw
+          $source = $source.Replace('L"dublite"', 'L"DubLite"')
+          Set-Content -Path $runner -Value $source -Encoding utf8
       - name: Analyze native Dart code
         run: flutter analyze --no-pub --no-fatal-infos
       - name: Build native Windows application

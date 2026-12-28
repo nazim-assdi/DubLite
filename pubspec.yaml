@@ -1,7 +1,7 @@
 name: dublite
 description: Native AI dubbing studio for Windows and Android.
 publish_to: none
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ">=3.10.0 <4.0.0"
@@ -16,6 +16,8 @@ dependencies:
   path_provider: ^2.1.7
   path: ^1.9.1
   just_audio: ^0.10.6
+  # just_audio requires a separate Windows platform implementation.
+  just_audio_windows: ^0.2.4
   flutter_tts: ^4.2.5
   url_launcher: ^6.3.3
   ffmpeg_kit_flutter_new_video: ^4.0.2
@@ -24,6 +26,9 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/branding/dublite_icon.png
