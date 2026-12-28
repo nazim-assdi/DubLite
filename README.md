@@ -9,7 +9,14 @@ DubLite is a compiled Flutter application for Windows and Android. It is not a w
 - Gemini transcription, translation and TTS connect directly from the app to Google's Gemini API using the key entered by the user.
 - The Gemini key remains in app memory only. It is not written to preferences or sent to Render.
 
-## Build
+## Release builds with GitHub Actions
+The workflow `.github/workflows/build-installers.yml` builds both release targets:
+- Android ARM64 APK: `DubLite-Native-Android-APK`
+- Windows x64 installer: `DubLite-Native-Windows-Installer`
+
+Builds start automatically when code is pushed to `main`. To start a build manually, open the repository's **Actions** tab, select **Build DubLite Native APK and Windows installer**, then choose **Run workflow**. When both jobs finish, open the run and download the two artifacts from its **Artifacts** section.
+
+## Local developer build
 Install Flutter stable 3.50 or newer. Android builds require Android SDK and Java 21. Windows builds require Visual Studio 2022 with the C++ desktop workload.
 
     flutter create --platforms=android,windows --org com.ntech .
@@ -17,8 +24,6 @@ Install Flutter stable 3.50 or newer. Android builds require Android SDK and Jav
     flutter run -d windows
     flutter build windows --release
     flutter build apk --release --target-platform android-arm64
-
-GitHub Actions builds the Windows installer and Android APK from this native Flutter project.
 
 ## API key safety
 The app masks the key and keeps it in memory only. It sends the key directly to Google's API. Do not embed your personal API key into a distributed app.
