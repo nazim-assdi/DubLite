@@ -104,6 +104,13 @@ jobs:
         run: flutter pub get
       - name: Generate Windows launcher icon
         run: dart run flutter_launcher_icons -f flutter_launcher_icons_windows.yaml
+      - name: Verify generated Windows application icon
+        shell: pwsh
+        run: |
+          $icon = 'windows\runner\resources\app_icon.ico'
+          if (!(Test-Path $icon)) { throw "Generated Windows app icon is missing: $icon" }
+          if ((Get-Item $icon).Length -lt 4096) { throw 'Generated Windows app icon is unexpectedly small.' }
+          Write-Host "Verified custom Windows icon: $icon"
       - name: Set native Windows window title
         shell: pwsh
         run: |
@@ -115,6 +122,36 @@ jobs:
         run: flutter analyze --no-pub --no-fatal-infos
       - name: Build native Windows application
         run: flutter build windows --release
+      - name: Windows runtime startup smoke test
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path 'build\windows\x64\runner\Release\dublite.exe').Path
+          $workDir = Split-Path $exe -Parent
+          $stdout = Join-Path $env:RUNNER_TEMP 'dublite-runtime-stdout.log'
+          $stderr = Join-Path $env:RUNNER_TEMP 'dublite-runtime-stderr.log'
+          $startedAt = Get-Date
+          Write-Host "Launching release app: $exe"
+          $app = Start-Process -FilePath $exe -WorkingDirectory $workDir -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          Start-Sleep -Seconds 15
+          $app.Refresh()
+          if ($app.HasExited) {
+            Write-Host "DubLite exited during startup. Exit code: $($app.ExitCode)"
+            if (Test-Path $stdout) { Get-Content $stdout }
+            if (Test-Path $stderr) { Get-Content $stderr }
+            $events = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $startedAt } -ErrorAction SilentlyContinue |
+              Where-Object { $_.ProviderName -match 'Application Error|Windows Error Reporting|\.NET Runtime' -or $_.Message -match 'dublite' } |
+              Select-Object -First 8 TimeCreated, ProviderName, Id, Message
+            if ($events) { $events | Format-List | Out-String | Write-Host }
+            throw "DubLite did not stay running for the 15-second Windows runtime smoke test. Exit code: $($app.ExitCode)"
+          }
+          Write-Host "PASS: DubLite process stayed alive for 15 seconds on the Windows runner."
+          if ($app.MainWindowHandle -ne [IntPtr]::Zero) {
+            Write-Host "Main window handle detected: $($app.MainWindowHandle)"
+          } else {
+            Write-Host "No visible window handle was exposed by the hosted runner session; process startup was verified."
+          }
+          Stop-Process -Id $app.Id -Force
+          Write-Host "Smoke-test process stopped cleanly."
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
       - name: Build EXE installer
