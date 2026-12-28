@@ -45,26 +45,13 @@ jobs:
           content = re.sub(r'android:label="[^"]+"', 'android:label="DubLite"', content, count=1)
           manifest.write_text(content, encoding="utf-8")
           PY
-      - name: Normalize launcher PNG for Android decoder
+      - name: Install icon renderer and generate transparent PNG
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/dublite-icon-tool"
           npm install --prefix "$RUNNER_TEMP/dublite-icon-tool" sharp --no-audit --no-fund
-          export SHARP_MODULE="$RUNNER_TEMP/dublite-icon-tool/node_modules/sharp"
-          node <<'NODE'
-          const fs = require('node:fs');
-          const sharp = require(process.env.SHARP_MODULE);
-          const input = 'assets/branding/dublite_icon.png';
-          const output = input + '.normalized.png';
-          (async () => {
-            await sharp(input).resize(256, 256).png({ compressionLevel: 9 }).toFile(output);
-            fs.renameSync(output, input);
-            console.log('Launcher PNG normalized to RGBA.');
-          })().catch((error) => {
-            console.error(error);
-            process.exit(1);
-          });
-          NODE
+          export NODE_PATH="$RUNNER_TEMP/dublite-icon-tool/node_modules"
+          node scripts/generate_dublite_icon.cjs
       - name: Resolve Flutter dependencies
         run: flutter pub get
       - name: Generate Android launcher icon
@@ -103,6 +90,16 @@ jobs:
         run: |
           Remove-Item -Path lib -Recurse -Force
           Copy-Item -Path "$env:RUNNER_TEMP\dublite-lib" -Destination lib -Recurse
+      - name: Install icon renderer and generate transparent PNG
+        shell: pwsh
+        run: |
+          $iconTool = Join-Path $env:RUNNER_TEMP 'dublite-icon-tool'
+          New-Item -ItemType Directory -Force -Path $iconTool | Out-Null
+          npm install --prefix $iconTool sharp --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:NODE_PATH = Join-Path $iconTool 'node_modules'
+          node scripts/generate_dublite_icon.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Resolve Flutter dependencies
         run: flutter pub get
       - name: Generate Windows launcher icon

@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0.95" y2="1">
+      <stop offset="0" stop-color="#fff6c8"/>
+      <stop offset=".16" stop-color="#ffe27b"/>
+      <stop offset=".38" stop-color="#f3a916"/>
+      <stop offset=".58" stop-color="#fff0a0"/>
+      <stop offset=".78" stop-color="#b96a05"/>
+      <stop offset="1" stop-color="#ffe8a0"/>
+    </linearGradient>
+    <linearGradient id="goldSide" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#7c3d00"/>
+      <stop offset=".35" stop-color="#f0a51a"/>
+      <stop offset=".7" stop-color="#8b4b04"/>
+      <stop offset="1" stop-color="#ffd96b"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="0.9" y2="1">
+      <stop stop-color="#fffdf0"/>
+      <stop offset=".22" stop-color="#aeb4bc"/>
+      <stop offset=".48" stop-color="#f3f4f5"/>
+      <stop offset=".7" stop-color="#626b77"/>
+      <stop offset="1" stop-color="#dfe2e5"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#555b65"/>
+      <stop offset=".25" stop-color="#242830"/>
+      <stop offset=".7" stop-color="#0e1117"/>
+      <stop offset="1" stop-color="#3d424c"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#353b45"/>
+      <stop offset=".45" stop-color="#11151d"/>
+      <stop offset="1" stop-color="#080a0e"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#ffc34b" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#f49b1b" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grille" width="26" height="26" patternUnits="userSpaceOnUse">
+      <circle cx="13" cy="13" r="7" fill="#7a4b0e"/>
+      <circle cx="10" cy="10" r="4.5" fill="#ffe59a"/>
+      <circle cx="14" cy="14" r="3.5" fill="#d28a12"/>
+    </pattern>
+    <filter id="shadow" x="-35%" y="-35%" width="170%" height="190%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="24"/>
+      <feOffset dx="0" dy="25" result="blur"/>
+      <feColorMatrix in="blur" type="matrix" values="0 0 0 0 0.02 0 0 0 0 0.02 0 0 0 0 0.03 0 0 0 .78 0"/>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="softGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="30"/>
+    </filter>
+  </defs>
+
+  <!-- Warm halo stays inside the transparent canvas. -->
+  <ellipse cx="510" cy="514" rx="400" ry="390" fill="url(#glow)" filter="url(#softGlow)"/>
+
+  <!-- Layered speech-bubble plate. -->
+  <g filter="url(#shadow)">
+    <path d="M250 178 H763 Q871 178 871 286 V675 Q871 782 763 782 H514 L330 886 L357 782 H250 Q142 782 142 675 V286 Q142 178 250 178Z"
+          fill="url(#goldSide)" stroke="#fff0b0" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M258 202 H754 Q841 202 841 289 V661 Q841 748 754 748 H505 L373 829 L392 748 H258 Q172 748 172 661 V289 Q172 202 258 202Z"
+          fill="url(#body)" stroke="#e5a32b" stroke-width="12" stroke-linejoin="round"/>
+    <path d="M269 224 H744 Q818 224 818 298 V650 Q818 725 744 725 H500 L410 781 L422 725 H269 Q194 725 194 650 V298 Q194 224 269 224Z"
+          fill="none" stroke="#9ca3ad" stroke-opacity=".5" stroke-width="4"/>
+  </g>
+
+  <!-- Video frame, set behind the microphone. -->
+  <g transform="rotate(10 735 572)" filter="url(#shadow)">
+    <rect x="617" y="385" width="274" height="282" rx="42" fill="url(#goldSide)" stroke="#fff0b5" stroke-width="9"/>
+    <rect x="635" y="402" width="238" height="246" rx="27" fill="url(#screen)" stroke="#e9b64b" stroke-width="6"/>
+    <g fill="url(#gold)">
+      <rect x="649" y="414" width="32" height="16" rx="5"/>
+      <rect x="692" y="414" width="32" height="16" rx="5"/>
+      <rect x="735" y="414" width="32" height="16" rx="5"/>
+      <rect x="778" y="414" width="32" height="16" rx="5"/>
+      <rect x="821" y="414" width="32" height="16" rx="5"/>
+      <rect x="649" y="620" width="32" height="16" rx="5"/>
+      <rect x="692" y="620" width="32" height="16" rx="5"/>
+      <rect x="735" y="620" width="32" height="16" rx="5"/>
+      <rect x="778" y="620" width="32" height="16" rx="5"/>
+      <rect x="821" y="620" width="32" height="16" rx="5"/>
+    </g>
+    <path d="M714 470 Q704 464 704 480 V574 Q704 590 719 582 L807 537 Q824 528 807 519Z"
+          fill="url(#gold)" stroke="#fff1bd" stroke-width="7" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Microphone body and metallic grille. -->
+  <g filter="url(#shadow)">
+    <path d="M372 337 Q372 213 512 213 Q652 213 652 337 V575 Q652 693 512 693 Q372 693 372 575Z"
+          fill="url(#goldSide)" stroke="#fff0b0" stroke-width="10"/>
+    <path d="M393 342 Q393 238 512 238 Q631 238 631 342 V561 Q631 669 512 669 Q393 669 393 561Z"
+          fill="url(#steel)" stroke="#f7d37a" stroke-width="5"/>
+    <path d="M404 346 Q404 252 512 252 Q620 252 620 346 V434 H404Z"
+          fill="url(#grille)" stroke="#f4d17c" stroke-width="5"/>
+    <path d="M404 346 Q404 252 512 252 Q620 252 620 346"
+          fill="none" stroke="#fff8d7" stroke-width="12" stroke-linecap="round" opacity=".85"/>
+    <path d="M392 430 H632 V567 Q632 651 512 651 Q392 651 392 567Z"
+          fill="url(#body)" stroke="#f3c35e" stroke-width="6"/>
+    <path d="M405 449 H619" stroke="#f6d27b" stroke-opacity=".62" stroke-width="5"/>
+    <path d="M416 461 Q512 482 608 461" fill="none" stroke="#fff1b8" stroke-opacity=".25" stroke-width="4"/>
+  </g>
+
+  <!-- Audio waveform, polished raised bars. -->
+  <g fill="url(#gold)" stroke="#fff3bb" stroke-width="5" filter="url(#shadow)">
+    <rect x="422" y="505" width="28" height="82" rx="14"/>
+    <rect x="460" y="477" width="29" height="137" rx="14"/>
+    <rect x="499" y="451" width="29" height="189" rx="14"/>
+    <rect x="538" y="482" width="29" height="126" rx="14"/>
+    <rect x="577" y="516" width="26" height="63" rx="13"/>
+    <rect x="387" y="526" width="23" height="43" rx="11"/>
+    <rect x="614" y="526" width="23" height="43" rx="11"/>
+  </g>
+
+  <!-- Suspension hoop and microphone pedestal. -->
+  <path d="M343 519 V572 Q343 731 512 731 Q681 731 681 572 V519"
+        fill="none" stroke="#6d3b05" stroke-width="38" stroke-linecap="round"/>
+  <path d="M343 510 V568 Q343 718 512 718 Q681 718 681 568 V510"
+        fill="none" stroke="url(#gold)" stroke-width="25" stroke-linecap="round"/>
+  <path d="M512 719 V803" stroke="url(#gold)" stroke-width="34" stroke-linecap="round"/>
+  <path d="M462 818 Q512 794 562 818 L592 849 Q512 880 432 849Z"
+        fill="url(#goldSide)" stroke="#fff0ad" stroke-width="7"/>
+  <ellipse cx="512" cy="849" rx="118" ry="27" fill="url(#gold)" stroke="#fff4c6" stroke-width="7"/>
+  <ellipse cx="512" cy="842" rx="86" ry="13" fill="#4b2b09" opacity=".8"/>
+
+  <!-- Controlled highlights and small NTech mark. -->
+  <path d="M230 285 Q252 236 316 232" fill="none" stroke="#fff8d8" stroke-width="9" stroke-linecap="round" opacity=".82"/>
+  <path d="M692 280 Q742 265 781 291" fill="none" stroke="#fff4ca" stroke-width="8" stroke-linecap="round" opacity=".75"/>
+  <text x="512" y="930" text-anchor="middle" fill="#ffd779" font-family="Arial, sans-serif" font-size="34" font-weight="700" letter-spacing="10">NTECH</text>
+</svg>
