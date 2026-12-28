@@ -45,6 +45,26 @@ jobs:
           content = re.sub(r'android:label="[^"]+"', 'android:label="DubLite"', content, count=1)
           manifest.write_text(content, encoding="utf-8")
           PY
+      - name: Normalize launcher PNG for Android decoder
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/dublite-icon-tool"
+          npm install --prefix "$RUNNER_TEMP/dublite-icon-tool" sharp --no-audit --no-fund
+          export SHARP_MODULE="$RUNNER_TEMP/dublite-icon-tool/node_modules/sharp"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const sharp = require(process.env.SHARP_MODULE);
+          const input = 'assets/branding/dublite_icon.png';
+          const output = input + '.normalized.png';
+          (async () => {
+            await sharp(input).resize(256, 256).png({ compressionLevel: 9 }).toFile(output);
+            fs.renameSync(output, input);
+            console.log('Launcher PNG normalized to RGBA.');
+          })().catch((error) => {
+            console.error(error);
+            process.exit(1);
+          });
+          NODE
       - name: Resolve Flutter dependencies
         run: flutter pub get
       - name: Generate Android launcher icon
