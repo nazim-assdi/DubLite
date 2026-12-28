@@ -25,11 +25,11 @@ Future<void> main() async {
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
     unawaited(_writeStartupLog(
-      'Flutter framework error: ${details.exception}\\n${details.stack}',
+      'Flutter framework error: ${details.exception}\n${details.stack}',
     ));
   };
   PlatformDispatcher.instance.onError = (error, stack) {
-    unawaited(_writeStartupLog('Uncaught platform error: $error\\n$stack'));
+    unawaited(_writeStartupLog('Uncaught platform error: $error\n$stack'));
     return true;
   };
 
@@ -47,7 +47,7 @@ Future<void> _writeStartupLog(String message) async {
     await logDirectory.create(recursive: true);
     final logFile = File(p.join(logDirectory.path, 'startup.log'));
     await logFile.writeAsString(
-      '${DateTime.now().toIso8601String()}  $message\\n',
+      '${DateTime.now().toIso8601String()}  $message\n',
       mode: FileMode.append,
       flush: true,
     );
@@ -125,7 +125,7 @@ class _DubLiteHomeState extends State<DubLiteHome> {
       await _systemTts.setVolume(1);
       await _writeStartupLog('System TTS service initialized');
     } catch (error, stack) {
-      await _writeStartupLog('TTS initialization failed: $error\\n$stack');
+      await _writeStartupLog('TTS initialization failed: $error\n$stack');
     }
   }
 
