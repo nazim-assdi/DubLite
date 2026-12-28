@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -16,9 +17,43 @@ import 'models.dart';
 import 'services/gemini_service.dart';
 import 'services/media_engine.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await _writeStartupLog('--- DubLite startup ${DateTime.now().toIso8601String()} ---');
+  await _writeStartupLog('OS: ${Platform.operatingSystemVersion}; executable: ${Platform.resolvedExecutable}');
+
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    unawaited(_writeStartupLog(
+      'Flutter framework error: ${details.exception}\\n${details.stack}',
+    ));
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    unawaited(_writeStartupLog('Uncaught platform error: $error\\n$stack'));
+    return true;
+  };
+
   runApp(const DubLiteApp());
+}
+
+Future<void> _writeStartupLog(String message) async {
+  try {
+    final localAppData = Platform.environment['LOCALAPPDATA'];
+    final logDirectory = Directory(
+      localAppData != null && localAppData.isNotEmpty
+          ? p.join(localAppData, 'NTech', 'DubLite', 'logs')
+          : p.join(Directory.systemTemp.path, 'NTech', 'DubLite', 'logs'),
+    );
+    await logDirectory.create(recursive: true);
+    final logFile = File(p.join(logDirectory.path, 'startup.log'));
+    await logFile.writeAsString(
+      '${DateTime.now().toIso8601String()}  $message\\n',
+      mode: FileMode.append,
+      flush: true,
+    );
+  } catch (_) {
+    // Logging must never prevent DubLite from opening.
+  }
 }
 
 class DubLiteApp extends StatelessWidget {
@@ -74,14 +109,24 @@ class _DubLiteHomeState extends State<DubLiteHome> {
   @override
   void initState() {
     super.initState();
+    unawaited(_writeStartupLog('DubLiteHome.initState entered'));
+    unawaited(_configurePlatformServices());
     _positionSub = _player.positionStream.listen((position) {
       if (mounted) setState(() => _playPosition = position.inMilliseconds / 1000);
     });
     _playerStateSub = _player.playerStateStream.listen((state) {
       if (mounted) setState(() => _playing = state.playing);
     });
-    _systemTts.setSpeechRate(0.48);
-    _systemTts.setVolume(1);
+  }
+
+  Future<void> _configurePlatformServices() async {
+    try {
+      await _systemTts.setSpeechRate(0.48);
+      await _systemTts.setVolume(1);
+      await _writeStartupLog('System TTS service initialized');
+    } catch (error, stack) {
+      await _writeStartupLog('TTS initialization failed: $error\\n$stack');
+    }
   }
 
   @override
