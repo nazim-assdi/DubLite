@@ -85,7 +85,7 @@ class _DubLiteHomeState extends State<DubLiteHome> {
   final _player = AudioPlayer();
   final _systemTts = FlutterTts();
   final _keyController = TextEditingController();
-  final _languageController = TextEditingController(text: 'Spanish');
+  final _languageController = TextEditingController();
 
   DubProject? _project;
   String _apiKey = '';
@@ -95,6 +95,11 @@ class _DubLiteHomeState extends State<DubLiteHome> {
   bool _playing = false;
   bool _precision = false;
   String _tone = 'natural';
+  String _languageChoice = 'Spanish';
+
+  String get _targetLanguage => _languageChoice == 'Custom'
+      ? _languageController.text.trim()
+      : _languageChoice;
   String _step = '';
   String? _error;
   int _page = 0;
@@ -191,7 +196,7 @@ class _DubLiteHomeState extends State<DubLiteHome> {
           audioPath: extracted.audioPath,
           duration: extracted.duration,
           detectedLanguage: 'Not detected',
-          targetLanguage: _languageController.text.trim(),
+          targetLanguage: _targetLanguage,
           segments: [],
         );
         _page = 0;
@@ -218,7 +223,7 @@ class _DubLiteHomeState extends State<DubLiteHome> {
       setState(() => _keyOpen = true);
       return;
     }
-    final language = _languageController.text.trim();
+    final language = _targetLanguage;
     if (language.isEmpty) {
       _showMessage('Choose a target language first.');
       return;
@@ -239,6 +244,26 @@ class _DubLiteHomeState extends State<DubLiteHome> {
         tone: _tone,
         precision: _precision,
       );
+
+      // Lock the final dialogue text to the user's explicit target language.
+      // Source-language detection is kept separate and never changes this choice.
+      setState(() => _step = 'Applying selected target language: ' + language + '…');
+      final translations = await _gemini.retranslate(
+        segments: response.segments,
+        language: language,
+        tone: _tone,
+      );
+      final translationsById = {
+        for (final item in translations) item['id'].toString(): item,
+      };
+      for (final segment in response.segments) {
+        final translated = translationsById[segment.id]?['translatedText']?.toString().trim();
+        if (translated == null || translated.isEmpty) {
+          throw Exception('Gemini did not return a ' + language + ' translation for every dialogue line. Try again.');
+        }
+        segment.translatedText = translated;
+      }
+
       project.detectedLanguage = response.detectedLanguage;
       project.targetLanguage = language;
       project.segments = response.segments;
@@ -466,11 +491,15 @@ class _DubLiteHomeState extends State<DubLiteHome> {
   Future<void> _retranslateAll() async {
     final project = _project;
     if (project == null || project.segments.isEmpty) return;
+    if (_targetLanguage.isEmpty) {
+      _showMessage('Choose a target language first.');
+      return;
+    }
     try {
       setState(() { _busy = true; _step = 'Adapting dialogue for the new language…'; _error = null; });
       final translations = await _gemini.retranslate(
         segments: project.segments,
-        language: _languageController.text.trim(),
+        language: _targetLanguage,
         tone: _tone,
       );
       final byId = {for (final item in translations) item['id'].toString(): item};
@@ -897,13 +926,49 @@ class _DubLiteHomeState extends State<DubLiteHome> {
                     children: [
                       const Text('Target language', style: TextStyle(fontWeight: FontWeight.w700)),
                       const SizedBox(height: 8),
-                      TextField(
-                        controller: _languageController,
+                      DropdownButtonFormField<String>(
+                        value: _languageChoice,
+                        isExpanded: true,
                         decoration: const InputDecoration(
-                          hintText: 'e.g. Spanish, Bengali, Arabic, Hindi',
                           prefixIcon: Icon(Icons.translate_rounded),
+                          helperText: 'Source language is auto-detected; output always uses this target.',
                         ),
+                        items: const [
+                          DropdownMenuItem(value: 'Bengali', child: Text('Bengali / বাংলা')),
+                          DropdownMenuItem(value: 'English', child: Text('English')),
+                          DropdownMenuItem(value: 'Hindi', child: Text('Hindi / हिन्दी')),
+                          DropdownMenuItem(value: 'Urdu', child: Text('Urdu / اردو')),
+                          DropdownMenuItem(value: 'Arabic', child: Text('Arabic / العربية')),
+                          DropdownMenuItem(value: 'Spanish', child: Text('Spanish')),
+                          DropdownMenuItem(value: 'French', child: Text('French')),
+                          DropdownMenuItem(value: 'German', child: Text('German')),
+                          DropdownMenuItem(value: 'Portuguese', child: Text('Portuguese')),
+                          DropdownMenuItem(value: 'Japanese', child: Text('Japanese')),
+                          DropdownMenuItem(value: 'Korean', child: Text('Korean')),
+                          DropdownMenuItem(value: 'Chinese', child: Text('Chinese')),
+                          DropdownMenuItem(value: 'Indonesian', child: Text('Indonesian')),
+                          DropdownMenuItem(value: 'Turkish', child: Text('Turkish')),
+                          DropdownMenuItem(value: 'Custom', child: Text('Other language…')),
+                        ],
+                        onChanged: (value) => setState(() {
+                          _languageChoice = value ?? 'Spanish';
+                          if (_languageChoice == 'Custom') {
+                            _languageController.clear();
+                          }
+                        }),
                       ),
+                      if (_languageChoice == 'Custom') ...[
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _languageController,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: const InputDecoration(
+                            labelText: 'Enter target language',
+                            hintText: 'e.g. Italian, Thai, Swahili',
+                            prefixIcon: Icon(Icons.edit_rounded),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 18),
                       const Text('Dialogue style', style: TextStyle(fontWeight: FontWeight.w700)),
                       const SizedBox(height: 8),

@@ -320,12 +320,14 @@ class GeminiService {
     }).toList();
 
     final result = await _fallback(_textModels, 'v1', (model) => {
-      'system_instruction': 'You are a professional dubbing adapter. Return natural spoken translations as JSON only.',
+      'system_instruction': 'You are a professional multilingual dubbing adapter. Obey the requested target-language lock exactly and return natural spoken translations as JSON only.',
       'input': [
-        'Target language: ' + language,
+        'MANDATORY TARGET LANGUAGE LOCK: ' + language + '. Every translatedText value MUST be written in ' + language + '.',
+        'Never auto-detect, guess or change the target language. The detected source language is not the target language.',
+        'Translate every originalText line into ' + language + ', including when the source language is different. Keep proper names and unavoidable brand names only.',
         'Delivery: ' + tone,
         'Write like a native actor, not a subtitle translator. Preserve meaning and keep each line speakable within its duration.',
-        'Return one object per id with translatedText and an optional emotion cue.',
+        'Return every input id exactly once with translatedText in the required target language and an optional emotion cue.',
         jsonEncode(input),
       ].join('\n\n'),
       'generation_config': {'thinking_level': 'low'},
