@@ -267,15 +267,15 @@ String _assStyle(String id) {
 
 String _assKaraokeText(String value, double durationSeconds) {
   final normalized = value
-      .replaceAll('\\r', '')
+      .replaceAll('\r', '')
       .replaceAll('{', r'\{')
       .replaceAll('}', r'\}')
       .trim();
   if (normalized.isEmpty) return '';
-  final lines = normalized.split('\\n');
+  final lines = normalized.split('\n');
   final plainWords = <String>[];
   for (final line in lines) {
-    plainWords.addAll(line.trim().split(RegExp(r'\\s+')).where((word) => word.isNotEmpty));
+    plainWords.addAll(line.trim().split(RegExp(r'\s+')).where((word) => word.isNotEmpty));
   }
   if (plainWords.isEmpty) return '';
 
@@ -286,7 +286,7 @@ String _assKaraokeText(String value, double durationSeconds) {
   var wordIndex = 0;
   final outputLines = <String>[];
   for (final line in lines) {
-    final words = line.trim().split(RegExp(r'\\s+')).where((word) => word.isNotEmpty).toList();
+    final words = line.trim().split(RegExp(r'\s+')).where((word) => word.isNotEmpty).toList();
     final rendered = <String>[];
     for (final word in words) {
       final weight = weights[wordIndex];
