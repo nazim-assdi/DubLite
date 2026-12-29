@@ -1251,7 +1251,7 @@ class _DubLiteHomeState extends State<DubLiteHome> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      SwitchListTile(
+                      if (project.sourceIsVideo) SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: const Text('Cover original burned-in text'),
                         subtitle: const Text(
@@ -1260,7 +1260,7 @@ class _DubLiteHomeState extends State<DubLiteHome> {
                         value: _coverOriginalText,
                         onChanged: (value) => setState(() => _coverOriginalText = value),
                       ),
-                      if (_coverOriginalText) ...[
+                      if (project.sourceIsVideo && _coverOriginalText) ...[
                         Row(
                           children: [
                             const Expanded(child: Text('Cover band height', style: TextStyle(fontSize: 12))),

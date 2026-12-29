@@ -279,7 +279,7 @@ String _assKaraokeText(String value, double durationSeconds) {
   }
   if (plainWords.isEmpty) return '';
 
-  final weights = plainWords.map((word) => word.length.clamp(1, 18)).toList();
+  final weights = plainWords.map((word) => word.length.clamp(1, 18).toInt()).toList();
   final totalWeight = weights.fold<int>(0, (sum, item) => sum + item);
   final totalCs = (durationSeconds.clamp(0.25, 90) * 100).round();
   var used = 0;
