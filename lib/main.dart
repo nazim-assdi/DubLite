@@ -102,6 +102,8 @@ class _DubLiteHomeState extends State<DubLiteHome> {
   int _total = 0;
   String _subtitleMode = 'dubbed';
   String _subtitleStyle = 'modern';
+  bool _coverOriginalText = false;
+  double _coverHeightFraction = 0.22;
   double _playPosition = 0;
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<PlayerState>? _playerStateSub;
@@ -378,16 +380,17 @@ class _DubLiteHomeState extends State<DubLiteHome> {
     }
   }
 
+  SubtitleMode _selectedSubtitleMode() => switch (_subtitleMode) {
+    'original' => SubtitleMode.original,
+    'bilingual' => SubtitleMode.bilingual,
+    _ => SubtitleMode.dubbed,
+  };
+
   Future<void> _exportSrt() async {
     final project = _project;
     if (project == null || project.segments.isEmpty) return;
     try {
-      final mode = switch (_subtitleMode) {
-        'original' => SubtitleMode.original,
-        'bilingual' => SubtitleMode.bilingual,
-        _ => SubtitleMode.dubbed,
-      };
-      final srt = buildSrt(project.segments, mode);
+      final srt = buildSrt(project.segments, _selectedSubtitleMode());
       final dir = await getTemporaryDirectory();
       final path = p.join(
         dir.path,
@@ -398,6 +401,27 @@ class _DubLiteHomeState extends State<DubLiteHome> {
         path,
         p.basenameWithoutExtension(project.sourceName) + '_' + _subtitleMode + '.srt',
         'application/x-subrip',
+      );
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
+  Future<void> _exportAss() async {
+    final project = _project;
+    if (project == null || project.segments.isEmpty) return;
+    try {
+      final ass = buildAss(project.segments, _selectedSubtitleMode(), _subtitleStyle);
+      final dir = await getTemporaryDirectory();
+      final path = p.join(
+        dir.path,
+        'dublite_pop_captions_' + DateTime.now().microsecondsSinceEpoch.toString() + '.ass',
+      );
+      await File(path).writeAsString(ass, flush: true);
+      await _saveFile(
+        path,
+        p.basenameWithoutExtension(project.sourceName) + '_smart-captions.ass',
+        'application/octet-stream',
       );
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Exception: ', ''));
@@ -417,17 +441,14 @@ class _DubLiteHomeState extends State<DubLiteHome> {
         originalAudioPath: project.audioPath,
       );
       project.mixedWavPath = mixed;
-      final subtitleMode = switch (_subtitleMode) {
-        'original' => SubtitleMode.original,
-        'bilingual' => SubtitleMode.bilingual,
-        _ => SubtitleMode.dubbed,
-      };
-      final srt = buildSrt(project.segments, subtitleMode);
+      final subtitleMode = _selectedSubtitleMode();
+      final ass = buildAss(project.segments, subtitleMode, _subtitleStyle);
       final output = await _media.renderMp4(
         project: project,
         mixedWavPath: mixed,
-        srtText: srt,
-        subtitleStyle: _subtitleStyle,
+        assText: ass,
+        coverOriginalText: _coverOriginalText,
+        coverHeightFraction: _coverHeightFraction,
       );
       await _saveFile(
         output,
@@ -1094,7 +1115,7 @@ class _DubLiteHomeState extends State<DubLiteHome> {
               const SizedBox(height: 7),
               const Text('Export your dub', style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800)),
               const SizedBox(height: 6),
-              const Text('FFmpeg runs inside the app. No Render service or remote export endpoint.',
+              const Text('Burned-in subtitles stay visible in the exported video on YouTube, Facebook and other players. SRT/ASS can also be uploaded separately.',
                 style: TextStyle(color: AppTheme.muted, fontSize: 13)),
               const SizedBox(height: 20),
               if (!ready)
@@ -1122,11 +1143,20 @@ class _DubLiteHomeState extends State<DubLiteHome> {
               const SizedBox(height: 10),
               _exportTile(
                 icon: Icons.subtitles_outlined,
-                title: 'Subtitles · SRT',
-                detail: 'Independent subtitle file for any video editor.',
+                title: 'Platform captions · SRT',
+                detail: 'Upload as a separate caption track on YouTube or Facebook.',
                 action: 'Download SRT',
                 enabled: project.segments.isNotEmpty && !_busy,
                 onPressed: _exportSrt,
+              ),
+              const SizedBox(height: 10),
+              _exportTile(
+                icon: Icons.closed_caption_rounded,
+                title: 'Smart pop captions · ASS',
+                detail: 'Animated word-highlight caption file for compatible editors.',
+                action: 'Download ASS',
+                enabled: project.segments.isNotEmpty && !_busy,
+                onPressed: _exportAss,
               ),
               const SizedBox(height: 10),
               Card(
@@ -1162,13 +1192,90 @@ class _DubLiteHomeState extends State<DubLiteHome> {
                         value: _subtitleStyle,
                         decoration: const InputDecoration(isDense: true),
                         items: const [
-                          DropdownMenuItem(value: 'modern', child: Text('Modern Glow')),
-                          DropdownMenuItem(value: 'cinematic', child: Text('Cinematic')),
-                          DropdownMenuItem(value: 'bold', child: Text('Bold Pop')),
-                          DropdownMenuItem(value: 'minimal', child: Text('Minimal')),
+                          DropdownMenuItem(value: 'modern', child: Text('Smart Pop · Word Highlight')),
+                          DropdownMenuItem(value: 'cinematic', child: Text('Cinematic Soft')),
+                          DropdownMenuItem(value: 'bold', child: Text('Bold Creator')),
+                          DropdownMenuItem(value: 'minimal', child: Text('Minimal Clean')),
                         ],
                         onChanged: (value) => setState(() => _subtitleStyle = value ?? 'modern'),
                       ),
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF111923),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFF344455)),
+                        ),
+                        child: Column(
+                          children: [
+                            const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.auto_awesome, size: 13, color: Color(0xFFFFC56E)),
+                                SizedBox(width: 6),
+                                Text('LIVE CAPTION PREVIEW', style: TextStyle(
+                                  color: Color(0xFFFFC56E), fontSize: 9,
+                                  fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: _subtitleStyle == 'minimal'
+                                    ? Colors.transparent
+                                    : const Color(0xD90B111A),
+                                borderRadius: BorderRadius.circular(12),
+                                border: _subtitleStyle == 'minimal'
+                                    ? null
+                                    : Border.all(color: const Color(0x665F7185)),
+                                boxShadow: _subtitleStyle == 'minimal' ? [] : const [
+                                  BoxShadow(color: Color(0x55000000), blurRadius: 15, offset: Offset(0, 5)),
+                                ],
+                              ),
+                              child: Text(
+                                'Your translated dialogue appears here',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: _subtitleStyle == 'bold' ? 19 : 17,
+                                  fontWeight: _subtitleStyle == 'cinematic'
+                                      ? FontWeight.w500 : FontWeight.w800,
+                                  letterSpacing: _subtitleStyle == 'minimal' ? 0 : 0.15,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Cover original burned-in text'),
+                        subtitle: const Text(
+                          'Hide existing text in a bottom band, then place new subtitles above it. The video area behind the band will be covered.',
+                          style: TextStyle(fontSize: 11)),
+                        value: _coverOriginalText,
+                        onChanged: (value) => setState(() => _coverOriginalText = value),
+                      ),
+                      if (_coverOriginalText) ...[
+                        Row(
+                          children: [
+                            const Expanded(child: Text('Cover band height', style: TextStyle(fontSize: 12))),
+                            Text((_coverHeightFraction * 100).round().toString() + '%',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                          ],
+                        ),
+                        Slider(
+                          value: _coverHeightFraction,
+                          min: 0.12,
+                          max: 0.32,
+                          divisions: 10,
+                          onChanged: (value) => setState(() => _coverHeightFraction = value),
+                        ),
+                      ],
                       const SizedBox(height: 15),
                       SizedBox(
                         width: double.infinity,

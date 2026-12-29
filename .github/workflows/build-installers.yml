@@ -145,7 +145,7 @@ jobs:
       - name: Install and launch the packaged Windows application
         shell: pwsh
         run: |
-          $installer = (Resolve-Path 'dist-installer\DubLite-Setup-1.0.4.exe').Path
+          $installer = (Resolve-Path 'dist-installer\DubLite-Setup-1.1.0.exe').Path
           $installDir = Join-Path $env:RUNNER_TEMP 'DubLite-Packaged-Smoke-Test'
           Write-Host "Installing packaged DubLite to $installDir"
           $setup = Start-Process -FilePath $installer -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$installDir") -Wait -PassThru

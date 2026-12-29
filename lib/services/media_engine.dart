@@ -153,22 +153,29 @@ class NativeMediaEngine {
   Future<String> renderMp4({
     required DubProject project,
     required String mixedWavPath,
-    required String srtText,
-    required String subtitleStyle,
+    required String assText,
+    required bool coverOriginalText,
+    required double coverHeightFraction,
   }) async {
     final dir = await _workspace();
-    final srtPath = p.join(dir.path, 'captions_' + DateTime.now().microsecondsSinceEpoch.toString() + '.srt');
-    await File(srtPath).writeAsString(srtText, flush: true);
+    final assPath = p.join(dir.path, 'captions_' + DateTime.now().microsecondsSinceEpoch.toString() + '.ass');
+    await File(assPath).writeAsString(assText, flush: true);
     final output = p.join(dir.path, 'dublite_export_' + DateTime.now().microsecondsSinceEpoch.toString() + '.mp4');
-    final style = _style(subtitleStyle);
-    final subtitlePath = _escapeFilterPath(srtPath);
+    final subtitlePath = _escapeFilterPath(assPath);
+    final subtitleFilter = "ass=filename='$subtitlePath'";
+    final clampedCover = coverHeightFraction.clamp(0.12, 0.32).toDouble();
+    final coverFilter = coverOriginalText
+        ? 'drawbox=x=0:y=ih*(1-' + clampedCover.toStringAsFixed(3) +
+            '):w=iw:h=ih*' + clampedCover.toStringAsFixed(3) +
+            ':color=0x0B111A:t=fill,'
+        : '';
     final args = <String>['-y', '-hide_banner', '-loglevel', 'error'];
 
     if (project.sourceIsVideo) {
       args.addAll(['-i', project.sourcePath, '-i', mixedWavPath]);
       args.addAll([
         '-map', '0:v:0', '-map', '1:a:0',
-        '-vf', "subtitles=filename='$subtitlePath':force_style='$style'",
+        '-vf', coverFilter + subtitleFilter,
         '-c:v', 'mpeg4', '-q:v', '3', '-pix_fmt', 'yuv420p',
         '-c:a', 'aac', '-b:a', '192k',
         '-movflags', '+faststart', '-shortest',
@@ -179,7 +186,7 @@ class NativeMediaEngine {
         '-i', mixedWavPath,
         '-filter_complex',
         "[1:a]showwaves=s=1120x240:mode=cline:colors=0xD96843:rate=30[w];" +
-            "[0:v][w]overlay=(W-w)/2:(H-h)/2,subtitles=filename='$subtitlePath':force_style='$style'[v]",
+            "[0:v][w]overlay=(W-w)/2:(H-h)/2," + coverFilter + subtitleFilter + "[v]",
         '-map', '[v]', '-map', '1:a:0',
         '-c:v', 'mpeg4', '-q:v', '4', '-pix_fmt', 'yuv420p',
         '-c:a', 'aac', '-b:a', '192k',
@@ -192,19 +199,6 @@ class NativeMediaEngine {
       throw Exception('FFmpeg did not produce a valid MP4 file.');
     }
     return output;
-  }
-
-  String _style(String id) {
-    switch (id) {
-      case 'cinematic':
-        return 'FontName=Arial,FontSize=23,Bold=0,PrimaryColour=&H00D9E9F4,OutlineColour=&H00111111,BorderStyle=1,Outline=2,Shadow=3,MarginV=50,Alignment=2';
-      case 'bold':
-        return 'FontName=Arial,FontSize=27,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00101010,BackColour=&H99000000,BorderStyle=3,Outline=1,Shadow=1,MarginV=48,Alignment=2';
-      case 'minimal':
-        return 'FontName=Arial,FontSize=20,Bold=0,PrimaryColour=&H00FFFFFF,OutlineColour=&H00202020,BorderStyle=1,Outline=1,Shadow=1,MarginV=34,Alignment=2';
-      default:
-        return 'FontName=Arial,FontSize=23,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00141414,BorderStyle=1,Outline=2,Shadow=2,MarginV=42,Alignment=2';
-    }
   }
 
   String _escapeFilterPath(String value) {
@@ -222,6 +216,102 @@ class NativeMediaEngine {
       throw Exception(label + ' failed.' + details);
     }
   }
+}
+
+String buildAss(List<DubSegment> segments, SubtitleMode mode, String styleId) {
+  final style = _assStyle(styleId);
+  final buffer = StringBuffer()
+    ..writeln('[Script Info]')
+    ..writeln('Title: DubLite Smart Pop Captions')
+    ..writeln('ScriptType: v4.00+')
+    ..writeln('WrapStyle: 2')
+    ..writeln('ScaledBorderAndShadow: yes')
+    ..writeln('PlayResX: 1920')
+    ..writeln('PlayResY: 1080')
+    ..writeln()
+    ..writeln('[V4+ Styles]')
+    ..writeln('Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding')
+    ..writeln('Style: Default,' + style)
+    ..writeln()
+    ..writeln('[Events]')
+    ..writeln('Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text');
+
+  for (final segment in segments) {
+    final raw = switch (mode) {
+      SubtitleMode.dubbed => segment.translatedText,
+      SubtitleMode.original => segment.originalText,
+      SubtitleMode.bilingual => segment.originalText + '\n' + segment.translatedText,
+    };
+    final text = _assKaraokeText(raw, segment.end - segment.start);
+    if (text.trim().isEmpty) continue;
+    final start = _assTime(segment.start);
+    final end = _assTime(segment.end);
+    const popup = r'{\an2\fad(90,110)\t(0,100,\fscx112\fscy112)\t(100,180,\fscx100\fscy100)}';
+    buffer.writeln('Dialogue: 0,' + start + ',' + end + ',Default,,0,0,0,,' + popup + text);
+  }
+  return buffer.toString();
+}
+
+String _assStyle(String id) {
+  switch (id) {
+    case 'cinematic':
+      return 'Arial,25,&H00F4F0E8,&H0000D7FF,&H0010141E,&H500B111A,0,0,0,0,100,100,0,0,1,2.2,1.5,2,50,50,52,1';
+    case 'bold':
+      return 'Arial,31,&H00FFFFFF,&H0000C8FF,&H000A0E14,&H300B111A,-1,0,0,0,100,100,0,0,3,10,1.4,2,48,48,54,1';
+    case 'minimal':
+      return 'Arial,23,&H00FFFFFF,&H0000D7FF,&H00101010,&HFF0B111A,0,0,0,0,100,100,0,0,1,2,0.8,2,48,48,38,1';
+    default:
+      return 'Arial,28,&H00FFFFFF,&H0000C8FF,&H000A0E14,&H380B111A,-1,0,0,0,100,100,0,0,3,9,1.8,2,48,48,50,1';
+  }
+}
+
+String _assKaraokeText(String value, double durationSeconds) {
+  final normalized = value
+      .replaceAll('\\r', '')
+      .replaceAll('{', r'\{')
+      .replaceAll('}', r'\}')
+      .trim();
+  if (normalized.isEmpty) return '';
+  final lines = normalized.split('\\n');
+  final plainWords = <String>[];
+  for (final line in lines) {
+    plainWords.addAll(line.trim().split(RegExp(r'\\s+')).where((word) => word.isNotEmpty));
+  }
+  if (plainWords.isEmpty) return '';
+
+  final weights = plainWords.map((word) => word.length.clamp(1, 18)).toList();
+  final totalWeight = weights.fold<int>(0, (sum, item) => sum + item);
+  final totalCs = (durationSeconds.clamp(0.25, 90) * 100).round();
+  var used = 0;
+  var wordIndex = 0;
+  final outputLines = <String>[];
+  for (final line in lines) {
+    final words = line.trim().split(RegExp(r'\\s+')).where((word) => word.isNotEmpty).toList();
+    final rendered = <String>[];
+    for (final word in words) {
+      final weight = weights[wordIndex];
+      final part = wordIndex == plainWords.length - 1
+          ? math.max(1, totalCs - used)
+          : math.max(1, (totalCs * weight / totalWeight).round());
+      used += part;
+      rendered.add(r'\kf' + part.toString() + word);
+      wordIndex++;
+    }
+    outputLines.add(rendered.join(' '));
+  }
+  return outputLines.join(r'\N');
+}
+
+String _assTime(double seconds) {
+  final centiseconds = (seconds.clamp(0, 86400) * 100).round();
+  final hours = centiseconds ~/ 360000;
+  final minutes = (centiseconds % 360000) ~/ 6000;
+  final wholeSeconds = (centiseconds % 6000) ~/ 100;
+  final fraction = centiseconds % 100;
+  return hours.toString() + ':' +
+      minutes.toString().padLeft(2, '0') + ':' +
+      wholeSeconds.toString().padLeft(2, '0') + '.' +
+      fraction.toString().padLeft(2, '0');
 }
 
 String buildSrt(List<DubSegment> segments, SubtitleMode mode) {

@@ -1,5 +1,5 @@
 #define MyAppName "DubLite"
-#define MyAppVersion "1.0.4"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "NTech"
 #define MyAppExeName "dublite.exe"
 
